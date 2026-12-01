@@ -1,9 +1,13 @@
 """Shared test setup: a test client and fresh mock data before every test."""
-import pytest
-from fastapi.testclient import TestClient
+import os
 
-from app import store
-from app.main import app
+os.environ["APP_ENV"] = "test"  # use mongomock, never a real database
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import store  # noqa: E402
+from app.main import app  # noqa: E402
 
 TOKENS = {"a": "user-a-token", "b": "user-b-token", "admin": "admin-token"}
 

@@ -2,12 +2,24 @@
 
 Run with:  uvicorn app.main:app --reload
 """
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app.db import close_db, init_db
 from app.handlers import register_exception_handlers
 from app.routes import greeting, lists
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_db()
+    yield
+    close_db()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="ListMates API",
     version="1.0.0",
     description=(

@@ -1,5 +1,11 @@
 fastapi==0.162.7
 uvicorn==0.54.0
+# MongoDB (Beanie 2.x breaks mongomock-motor, so stay on 1.30.0)
+beanie==1.30.0
+motor==3.7.1
+pydantic-settings==2.16.3
+apscheduler==3.11.3
 # for the automated tests
 pytest==9.2.0
 httpx2==2.16.0
+mongomock-motor==0.0.36
