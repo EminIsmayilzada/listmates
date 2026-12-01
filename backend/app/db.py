@@ -2,9 +2,10 @@
 from beanie import init_beanie
 
 from app.config import settings
+from app.models import ALL_MODELS
 
-# Beanie document classes go here as they are added in app/models/.
-DOCUMENT_MODELS: list = []
+# Every Beanie document class; add new ones to ALL_MODELS in app/models/__init__.py.
+DOCUMENT_MODELS = ALL_MODELS
 
 client = None
 
@@ -13,10 +14,10 @@ def _make_client():
     if settings.APP_ENV == "test":
         from mongomock_motor import AsyncMongoMockClient
 
-        return AsyncMongoMockClient()
+        return AsyncMongoMockClient(tz_aware=True)
     from motor.motor_asyncio import AsyncIOMotorClient
 
-    return AsyncIOMotorClient(settings.MONGODB_URI)
+    return AsyncIOMotorClient(settings.MONGODB_URI, tz_aware=True)  # dates come back in UTC
 
 
 async def init_db() -> None:

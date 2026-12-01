@@ -9,12 +9,15 @@ from fastapi import FastAPI
 from app.db import close_db, init_db
 from app.handlers import register_exception_handlers
 from app.routes import greeting, lists
+from app.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    start_scheduler()  # does nothing when APP_ENV=test
     yield
+    stop_scheduler()
     close_db()
 
 
