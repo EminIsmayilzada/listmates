@@ -1,22 +1,27 @@
 """Mock users and seed lists (docs/API.md, section 8).
 
-Everything here lives in memory. It resets every time the server restarts.
+app/store.py writes these into MongoDB: seed_if_empty() on startup, reset() before every test.
 """
 
 USERS = {
-    "user-a": {"id": "user-a", "name": "Aysel Mammadova", "role": "user", "token": "user-a-token"},
-    "user-b": {"id": "user-b", "name": "Leyla Hasanova", "role": "user", "token": "user-b-token"},
-    "admin": {"id": "admin", "name": "ListMates Admin", "role": "admin", "token": "admin-token"},
+    "user-a": {"id": "user-a", "name": "Aysel Mammadova", "email": "user-a@listmates.test",
+               "role": "user", "token": "user-a-token"},
+    "user-b": {"id": "user-b", "name": "Leyla Hasanova", "email": "user-b@listmates.test",
+               "role": "user", "token": "user-b-token"},
+    "admin": {"id": "admin", "name": "ListMates Admin", "email": "admin@listmates.test",
+              "role": "admin", "token": "admin-token"},
 }
 
 USERS_BY_TOKEN = {user["token"]: user for user in USERS.values()}
 
 # New lists get IDs from list_301 upward, so they never clash with the seed data.
 FIRST_NEW_ID = 301
+# Seed items are item_1 to item_23 (numbered in the order below); new items start at item_1001.
+FIRST_NEW_ITEM_ID = 1001
 
 
 def _item(text: str, done: bool = False, due_date: str | None = None, repeat_daily: bool = False) -> dict:
-    return {"text": text, "done": done, "dueDate": due_date, "repeatDaily": repeat_daily}
+    return {"id": None, "text": text, "done": done, "dueDate": due_date, "repeatDaily": repeat_daily}
 
 
 def seed_lists() -> dict[str, dict]:
@@ -69,4 +74,9 @@ def seed_lists() -> dict[str, dict]:
                    _item("Write the chapter 2 outline")],
          "createdAt": "2026-11-08T14:00:00Z", "updatedAt": "2026-11-08T14:00:00Z"},
     ]
+    number = 0
+    for lst in lists:
+        for item in lst["items"]:
+            number += 1
+            item["id"] = f"item_{number}"
     return {lst["id"]: lst for lst in lists}

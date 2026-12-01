@@ -3,7 +3,6 @@ from datetime import datetime
 from typing import Literal
 
 from beanie import Document, PydanticObjectId
-from bson import ObjectId
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, IndexModel
 
@@ -13,17 +12,16 @@ from app.models.counter import Counter
 # New lists get IDs from list_301 upward, so they never clash with the seed data
 # (same number as FIRST_NEW_ID in app/mock_data.py).
 FIRST_LIST_NUMBER = 301
+# New items get IDs from item_1001 upward; the seed items use item_1 to item_23
+# (same number as FIRST_NEW_ITEM_ID in app/mock_data.py).
+FIRST_ITEM_NUMBER = 1001
 
 Visibility = Literal["personal", "network", "public", "group"]
 
 
-def new_item_id() -> str:
-    return f"item_{ObjectId()}"
-
-
 class Item(BaseModel):
     """One task inside a list. Not a separate collection."""
-    id: str = Field(default_factory=new_item_id)
+    id: str  # "item_1001"; use next_item_ids() for new items
     text: str
     done: bool = False
     dueDate: str | None = None  # "YYYY-MM-DD"
@@ -58,3 +56,11 @@ class TodoList(Document):
 async def next_list_id() -> str:
     """list_301, list_302, ... from the "lists" counter."""
     return f"list_{FIRST_LIST_NUMBER - 1 + await Counter.next('lists')}"
+
+
+async def next_item_ids(count: int) -> list[str]:
+    """`count` new item IDs (item_1001, item_1002, ...) from the "items" counter."""
+    if count == 0:
+        return []
+    last = FIRST_ITEM_NUMBER - 1 + await Counter.next("items", count)
+    return [f"item_{number}" for number in range(last - count + 1, last + 1)]

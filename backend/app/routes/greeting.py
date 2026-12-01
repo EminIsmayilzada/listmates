@@ -15,9 +15,9 @@ STARTED_AT = datetime.now(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
 
 
 @router.get("/api/v1/greeting", response_class=HTMLResponse, summary="HTML greeting page")
-def greeting() -> HTMLResponse:
+async def greeting() -> HTMLResponse:
     html = TEMPLATE.read_text(encoding="utf-8")
-    html = (html.replace("{{LIST_COUNT}}", str(store.count_lists()))
+    html = (html.replace("{{LIST_COUNT}}", str(await store.count_lists()))
                 .replace("{{USER_COUNT}}", str(len(USERS)))
                 .replace("{{STARTED_AT}}", STARTED_AT))
     return HTMLResponse(html)  # sent as text/html; charset=utf-8

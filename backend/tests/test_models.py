@@ -10,7 +10,7 @@ from pymongo.errors import DuplicateKeyError
 from app import db
 from app.main import app
 from app.models import (ALL_MODELS, ActivityEvent, Follow, Item, Notification, Report,
-                        TodoList, User, next_list_id)
+                        TodoList, User, next_item_ids, next_list_id)
 from app.notify import notify
 from app.scheduler import TIMEZONE, scheduler
 
@@ -38,10 +38,18 @@ def test_list_ids_start_at_301(mongo):
     assert run(next_list_id()) == "list_302"
 
 
+def test_item_ids_start_at_1001_and_come_in_batches(mongo):
+    assert run(next_item_ids(2)) == ["item_1001", "item_1002"]
+    assert run(next_item_ids(0)) == []
+    assert run(next_item_ids(1)) == ["item_1003"]
+
+
 def test_list_with_items_round_trip(mongo):
     async def scenario():
+        scarf_id, book_id = await next_item_ids(2)
         new = TodoList(id=await next_list_id(), ownerId="user-a", title="Gifts",
-                       items=[Item(text="Scarf", dueDate="2026-12-20"), Item(text="Book", position=1)])
+                       items=[Item(id=scarf_id, text="Scarf", dueDate="2026-12-20"),
+                              Item(id=book_id, text="Book", position=1)])
         await new.insert()
         return await TodoList.get("list_301")
 
@@ -50,7 +58,7 @@ def test_list_with_items_round_trip(mongo):
     assert found.groupId is None
     assert [item.text for item in found.items] == ["Scarf", "Book"]
     first = found.items[0]
-    assert first.id.startswith("item_")
+    assert first.id == "item_1001"
     assert first.dueDate == "2026-12-20"
     assert (first.done, first.repeatDaily, first.missedOn, first.assignees, first.calendarEventId) == \
         (False, False, [], [], None)

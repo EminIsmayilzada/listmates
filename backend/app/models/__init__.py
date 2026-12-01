@@ -3,7 +3,7 @@ from app.models.activity import ActivityEvent
 from app.models.counter import Counter
 from app.models.follow import Follow
 from app.models.group import Group
-from app.models.lists import Item, TodoList, next_list_id
+from app.models.lists import Item, TodoList, next_item_ids, next_list_id
 from app.models.notification import Notification
 from app.models.puzzle import Puzzle, PuzzleResult
 from app.models.report import Report
@@ -18,5 +18,5 @@ ALL_MODELS = [
 __all__ = [
     "ALL_MODELS", "ActivityEvent", "Comment", "Counter", "Follow", "Group", "Item",
     "Notification", "Nudge", "Puzzle", "PuzzleResult", "Reaction", "Report",
-    "TodoList", "User", "next_list_id",
+    "TodoList", "User", "next_item_ids", "next_list_id",
 ]
