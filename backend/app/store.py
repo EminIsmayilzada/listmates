@@ -6,7 +6,8 @@ look exactly like the API JSON (docs/API.md, section 7). Every function is async
 from datetime import datetime, timezone
 
 from app.mock_data import USERS, seed_lists
-from app.models import Counter, Item, TodoList, User, next_item_ids, next_list_id
+from app.models import ActivityEvent, Counter, Item, TodoList, User, next_item_ids, next_list_id
+from app.models.activity import ActivityType
 from app.models.base import utcnow
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -16,8 +17,8 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")
 # --- Seed data ---------------------------------------------------------------
 
 async def reset() -> None:
-    """Empty users, lists and counters, then load the mock users and seed lists. Used by the tests."""
-    for model in (User, TodoList, Counter):
+    """Empty users, lists, counters and activity events, then load the seed data. Used by the tests."""
+    for model in (User, TodoList, Counter, ActivityEvent):
         await model.get_motor_collection().delete_many({})
     await _insert_seed_data()
 
@@ -87,6 +88,31 @@ async def _build_items(sent: list[dict], old: list[Item]) -> list[Item]:
     return items
 
 
+# --- Activity events ---------------------------------------------------------
+
+async def log_activity(user_id: str, type: ActivityType, list_id: str | None = None,
+                       item_id: str | None = None, **extra) -> None:
+    """Save one activity_events document. The AI monthly report is built only from these.
+
+    `extra` holds the optional actorId and data fields (e.g. who sent a nudge, a game score).
+    """
+    await ActivityEvent(userId=user_id, type=type, listId=list_id, itemId=item_id, **extra).insert()
+
+
+async def _log_item_changes(doc: TodoList, old: list[Item]) -> None:
+    """task_created for each new item, task_completed for each kept item that went from not done to done.
+
+    The events belong to the list's owner. A new item that is already done counts as created only.
+    """
+    old_by_id = {item.id: item for item in old}
+    for item in doc.items:
+        before = old_by_id.get(item.id)
+        if before is None:
+            await log_activity(doc.ownerId, "task_created", doc.id, item.id)
+        elif item.done and not before.done:
+            await log_activity(doc.ownerId, "task_completed", doc.id, item.id)
+
+
 # --- Lists -------------------------------------------------------------------
 
 async def find_lists(owner_id: str | None = None, visibility: str | None = None) -> list[dict]:
@@ -113,18 +139,21 @@ async def create_list(owner_id: str, fields: dict) -> dict:
                    items=await _build_items(fields["items"], old=[]),
                    createdAt=now, updatedAt=now)
     await doc.insert()
+    await _log_item_changes(doc, old=[])
     return _to_api(doc)
 
 
 async def replace_list(list_id: str, fields: dict) -> dict:
     """Replace a list's fields. id, ownerId and createdAt never change."""
     doc = await TodoList.get(list_id)
+    old_items = doc.items
     doc.title = fields["title"]
     doc.description = fields["description"]
     doc.visibility = fields["visibility"]
-    doc.items = await _build_items(fields["items"], old=doc.items)
+    doc.items = await _build_items(fields["items"], old=old_items)
     doc.updatedAt = utcnow()
     await doc.save()
+    await _log_item_changes(doc, old=old_items)
     return _to_api(doc)
 
 
