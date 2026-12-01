@@ -11,6 +11,7 @@ from app import db
 from app.main import app
 from app.models import (ALL_MODELS, ActivityEvent, Follow, Item, Notification, Report,
                         TodoList, User, next_item_ids, next_list_id)
+from app.models.user import GOOGLE_SUB_INDEX
 from app.notify import notify
 from app.scheduler import TIMEZONE, scheduler
 
@@ -95,6 +96,35 @@ def test_user_defaults_and_unique_email(mongo):
         ("user", False, False, 0)
     with pytest.raises(DuplicateKeyError):
         run(scenario())
+
+
+def test_many_users_without_google_sub(mongo):
+    # Real MongoDB failed here (E11000 on googleSub: null) with the old unique sparse index.
+    async def scenario():
+        await User(name="A", email="a@example.com").insert()
+        await User(name="B", email="b@example.com").insert()
+        return await User.count()
+
+    assert run(scenario()) == 2
+
+
+def test_google_sub_is_unique_when_set(mongo):
+    async def scenario():
+        await User(name="A", email="a@example.com", googleSub="123").insert()
+        await User(name="B", email="b@example.com", googleSub="123").insert()
+
+    with pytest.raises(DuplicateKeyError):
+        run(scenario())
+
+
+def test_google_sub_index_is_partial_not_sparse(mongo):
+    # mongomock treats an explicit null like a missing field on sparse indexes, so the test above
+    # would pass even with the broken sparse index. Check the index definition itself as well.
+    info = run(User.get_motor_collection().index_information())
+    index = info[GOOGLE_SUB_INDEX]
+    assert index["unique"] is True and not index.get("sparse")
+    assert index["partialFilterExpression"] == {"googleSub": {"$type": "string"}}
+    assert "googleSub_1" not in info
 
 
 def test_one_follow_per_pair(mongo):

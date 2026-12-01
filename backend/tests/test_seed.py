@@ -8,6 +8,7 @@ import pytest
 from app import db, seed
 from app.config import settings
 from app.models import ActivityEvent, Comment, Follow, TodoList, User
+from app.models.user import GOOGLE_SUB_INDEX
 
 TODAY = date(2026, 12, 1)
 
@@ -93,3 +94,28 @@ def test_main_runs_on_a_listmates_database(monkeypatch, capsys):
     asyncio.run(seed.main())
     assert 'Seeded database "listmates_test": 3 users, 9 lists, 1 follows' in capsys.readouterr().out
     assert db.client is None
+
+
+def test_main_drops_old_collections_and_indexes(monkeypatch):
+    """The old unique googleSub_1 index (from before the partial index) must not survive a seed."""
+    from mongomock_motor import AsyncMongoMockClient
+
+    monkeypatch.setattr(settings, "MONGODB_DB", "listmates_test")
+    old = AsyncMongoMockClient(tz_aware=True)
+
+    async def add_old_index():
+        users = old["listmates_test"]["users"]
+        await users.create_index("googleSub", name="googleSub_1", unique=True, sparse=True)
+        await old["listmates_test"]["leftovers"].insert_one({"x": 1})
+    asyncio.run(add_old_index())
+
+    monkeypatch.setattr(db, "_make_client", lambda: old)  # main() connects to this same client
+    monkeypatch.setattr(old, "close", lambda: None)  # keep it open to look at it afterwards
+    asyncio.run(seed.main())
+
+    async def look():
+        database = old["listmates_test"]
+        return (await database["users"].index_information(), await database.list_collection_names())
+    indexes, collections = asyncio.run(look())
+    assert "googleSub_1" not in indexes and GOOGLE_SUB_INDEX in indexes
+    assert "leftovers" not in collections

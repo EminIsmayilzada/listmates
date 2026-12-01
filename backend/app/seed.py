@@ -1,6 +1,7 @@
 """Fill a development database with demo data: python -m app.seed (run from backend/).
 
-It EMPTIES the database named in MONGODB_DB, then inserts:
+It DROPS every collection in the database named in MONGODB_DB (so old indexes are rebuilt
+from the models), then inserts:
 - the 3 mock users and the 9 seed lists (the same ones the app loads on startup),
 - an accepted follow: user-b follows user-a, so Leyla can see Aysel's network lists,
 - about two months of activity_events for user-a and user-b, so the monthly report has data.
@@ -132,7 +133,7 @@ async def seed_database(today: date | None = None) -> dict[str, int]:
 
 async def main() -> None:
     check_database_name(settings.MONGODB_DB)  # before connecting at all
-    await db.init_db()
+    await db.init_db(drop_collections=True)  # drop before Beanie creates the indexes
     try:
         counts = await seed_database()
     finally:

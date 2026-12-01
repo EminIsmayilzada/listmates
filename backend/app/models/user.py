@@ -10,6 +10,9 @@ from pymongo import ASCENDING, IndexModel
 from app.models.base import utcnow
 
 
+GOOGLE_SUB_INDEX = "googleSub_unique_when_set"
+
+
 def new_user_id() -> str:
     return f"user_{ObjectId()}"
 
@@ -43,5 +46,10 @@ class User(Document):
         name = "users"
         indexes = [
             IndexModel([("email", ASCENDING)], unique=True),
-            IndexModel([("googleSub", ASCENDING)], unique=True, sparse=True),
+            # Only real Google IDs must be unique. The field is saved as null for users who never
+            # signed in with Google (the seed users), and a plain unique or sparse index would count
+            # null as a value, so a second such user would fail with E11000. A partial index skips them.
+            # The name differs from the old "googleSub_1" index so the two never clash.
+            IndexModel([("googleSub", ASCENDING)], name=GOOGLE_SUB_INDEX, unique=True,
+                       partialFilterExpression={"googleSub": {"$type": "string"}}),
         ]

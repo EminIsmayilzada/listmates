@@ -32,6 +32,7 @@ class Reaction(Document):
         name = "reactions"
         indexes = [
             # The same person can use the same emoji only once on the same target.
+            # itemId null means "the whole list", so null must count here: no partial index.
             IndexModel([("listId", ASCENDING), ("itemId", ASCENDING),
                         ("userId", ASCENDING), ("emoji", ASCENDING)], unique=True),
         ]

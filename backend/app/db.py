@@ -20,9 +20,18 @@ def _make_client():
     return AsyncIOMotorClient(settings.MONGODB_URI, tz_aware=True)  # dates come back in UTC
 
 
-async def init_db() -> None:
+async def init_db(drop_collections: bool = False) -> None:
+    """Connect and register the models (Beanie creates missing indexes).
+
+    drop_collections=True drops every collection first, so old indexes go too and are made again
+    from the models. Only app.seed uses it.
+    """
     global client
     client = _make_client()
+    if drop_collections:
+        database = client[settings.MONGODB_DB]
+        for name in await database.list_collection_names():
+            await database.drop_collection(name)
     await init_beanie(database=client[settings.MONGODB_DB], document_models=DOCUMENT_MODELS)
 
 
