@@ -20,16 +20,17 @@ async def reset() -> None:
     """Empty users, lists, counters and activity events, then load the seed data. Used by the tests."""
     for model in (User, TodoList, Counter, ActivityEvent):
         await model.get_motor_collection().delete_many({})
-    await _insert_seed_data()
+    await insert_seed_data()
 
 
 async def seed_if_empty() -> None:
     """Load the seed data on startup, but only into an empty database."""
     if await TodoList.count() == 0 and await User.count() == 0:
-        await _insert_seed_data()
+        await insert_seed_data()
 
 
-async def _insert_seed_data() -> None:
+async def insert_seed_data() -> None:
+    """Insert the 3 mock users and the 9 seed lists. Also used by app/seed.py."""
     await User.insert_many([User(id=u["id"], name=u["name"], email=u["email"], role=u["role"])
                             for u in USERS.values()])
     lists = []

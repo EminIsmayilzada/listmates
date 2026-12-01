@@ -1,6 +1,7 @@
 """Mock users and seed lists (docs/API.md, section 8).
 
-app/store.py writes these into MongoDB: seed_if_empty() on startup, reset() before every test.
+app/store.py writes these into MongoDB: seed_if_empty() on startup, reset() before every test,
+and app/seed.py (python -m app.seed) for a full demo database.
 """
 
 USERS = {
