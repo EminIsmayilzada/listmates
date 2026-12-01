@@ -31,6 +31,22 @@ def test_wrong_types_and_lengths(client):
     assert fields == ["title", "description", "items[0].repeatDaily", "items[0].color"]
 
 
+def test_item_id_must_look_like_item_number(client):
+    items = [{"id": "list_101", "text": "a"}, {"id": 5, "text": "b"}, {"id": "item_", "text": "c"},
+             {"id": "item_5\n", "text": "d"}, {"id": "item_5", "text": "e"}, {"id": None, "text": "f"}]
+    err = error(client.post("/api/v1/lists", json={"title": "Ids", "items": items}, headers=auth("a")))
+    assert err["details"] == [{"field": f"items[{n}].id", "message": "Item IDs look like item_1001."}
+                              for n in range(4)]
+
+
+def test_unknown_item_fields_still_rejected_with_an_id(client):
+    body = {"title": "SE midterm prep", "visibility": "personal",
+            "items": [{"id": "item_9", "text": "Midterm", "position": 3}]}
+    response = client.put("/api/v1/lists/list_103", json=body, headers=auth("a"))
+    assert response.status_code == 400
+    assert error(response)["details"] == [{"field": "items[0].position", "message": "Unknown field."}]
+
+
 def test_items_must_be_an_array_of_up_to_50(client):
     err = error(client.post("/api/v1/lists", json={"title": "Many", "items": "milk"}, headers=auth("a")))
     assert err["details"] == [{"field": "items", "message": "items must be an array of items."}]

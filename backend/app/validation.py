@@ -11,6 +11,7 @@ from app.envelope import invalid_json, validation_error
 
 VISIBILITIES = ("personal", "network", "public")
 LIST_ID_PATTERN = re.compile(r"^list_[0-9]+$")
+ITEM_ID_PATTERN = re.compile(r"item_[0-9]+")
 
 
 def check_list_id(list_id: str) -> None:
@@ -54,7 +55,7 @@ def check_list_query(page: str | None, per_page: str | None,
 
 READ_ONLY_FIELDS = ("id", "ownerId", "createdAt", "updatedAt")
 LIST_FIELDS = ("title", "description", "visibility", "items")
-ITEM_FIELDS = ("text", "done", "dueDate", "repeatDaily")
+ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py
 MAX_ITEMS = 50
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
@@ -76,6 +77,9 @@ def _check_item(item, prefix: str, details: list) -> dict | None:
         return None
     problems_before = len(details)
 
+    item_id = item.get("id")
+    if item_id is not None and not (isinstance(item_id, str) and ITEM_ID_PATTERN.fullmatch(item_id)):
+        details.append({"field": f"{prefix}.id", "message": "Item IDs look like item_1001."})
     text = item.get("text")
     if not isinstance(text, str) or not 1 <= len(text.strip()) <= 120:
         details.append({"field": f"{prefix}.text", "message": "Item text must contain 1 to 120 characters."})
@@ -95,7 +99,7 @@ def _check_item(item, prefix: str, details: list) -> dict | None:
 
     if len(details) > problems_before:
         return None
-    return {"text": text.strip(), "done": done, "dueDate": due_date, "repeatDaily": repeat_daily}
+    return {"id": item_id, "text": text.strip(), "done": done, "dueDate": due_date, "repeatDaily": repeat_daily}
 
 
 def check_list_body(body: dict, replacing: bool) -> dict:

@@ -40,7 +40,8 @@ def test_create_list(client):
     assert response.headers["Location"] == "/api/v1/lists/list_301"
     assert data["id"] == "list_301"
     assert data["ownerId"] == "user-a"
-    assert data["items"][1] == {"text": "Scarf for Mom", "done": False, "dueDate": None, "repeatDaily": False}
+    assert data["items"][1] == {"id": "item_1002", "text": "Scarf for Mom", "done": False,
+                                "dueDate": None, "repeatDaily": False}
 
 
 def test_create_uses_defaults(client):
@@ -60,6 +61,61 @@ def test_update_list(client):
     assert data["visibility"] == "network"
     assert data["createdAt"] == "2026-11-04T16:45:00Z"
     assert data["description"] == ""  # PUT replaces the whole list
+
+
+# --- Item IDs ---------------------------------------------------------------
+
+def test_seed_items_have_ids(client):
+    items = client.get("/api/v1/lists/list_101", headers=auth("a")).json()["data"]["items"]
+    assert [item["id"] for item in items] == ["item_1", "item_2", "item_3"]
+
+
+def test_server_numbers_new_items(client):
+    first = client.post("/api/v1/lists", json=NEW_LIST, headers=auth("a")).json()["data"]
+    second = client.post("/api/v1/lists", json=NEW_LIST, headers=auth("b")).json()["data"]
+    assert [item["id"] for item in first["items"]] == ["item_1001", "item_1002"]
+    assert [item["id"] for item in second["items"]] == ["item_1003", "item_1004"]
+
+
+def test_ids_sent_on_create_are_replaced(client):
+    body = {"title": "Copied list", "items": [{"id": "item_1", "text": "Atomic Habits"}]}
+    data = client.post("/api/v1/lists", json=body, headers=auth("b")).json()["data"]
+    assert data["items"][0]["id"] == "item_1001"
+    # The seed item keeps its ID in its own list.
+    assert client.get("/api/v1/lists/list_101", headers=auth("a")).json()["data"]["items"][0]["id"] == "item_1"
+
+
+def test_put_keeps_ids_that_are_sent_back(client):
+    # list_103 has item_6 ("Prepare for SE midterm") and item_7 ("Email Kamran the lab report").
+    body = {"title": "SE midterm prep", "visibility": "personal",
+            "items": [{"id": "item_7", "text": "Email Kamran the lab report", "done": True},
+                      {"text": "Book a study room"},
+                      {"id": "item_6", "text": "Prepare for the SE midterm"}]}
+    response = client.put("/api/v1/lists/list_103", json=body, headers=auth("a"))
+    items = response.json()["data"]["items"]
+    assert response.status_code == 200
+    assert [(item["id"], item["text"], item["done"]) for item in items] == [
+        ("item_7", "Email Kamran the lab report", True),
+        ("item_1001", "Book a study room", False),
+        ("item_6", "Prepare for the SE midterm", False)]
+    assert client.get("/api/v1/lists/list_103", headers=auth("a")).json()["data"]["items"] == items
+
+
+def test_put_drops_items_that_are_left_out(client):
+    body = {"title": "SE midterm prep", "visibility": "personal", "items": [{"id": "item_6", "text": "Midterm"}]}
+    items = client.put("/api/v1/lists/list_103", json=body, headers=auth("a")).json()["data"]["items"]
+    assert [item["id"] for item in items] == ["item_6"]
+
+
+def test_put_gives_new_ids_to_unknown_and_repeated_ids(client):
+    # item_1 belongs to list_101, item_999 does not exist, item_6 is sent twice.
+    body = {"title": "SE midterm prep", "visibility": "personal",
+            "items": [{"id": "item_1", "text": "Borrowed"}, {"id": "item_999", "text": "Made up"},
+                      {"id": "item_6", "text": "First"}, {"id": "item_6", "text": "Second"}]}
+    items = client.put("/api/v1/lists/list_103", json=body, headers=auth("a")).json()["data"]["items"]
+    assert [item["id"] for item in items] == ["item_1001", "item_1002", "item_6", "item_1003"]
+    assert client.get("/api/v1/lists/list_101", headers=auth("a")).json()["data"]["items"][0] == {
+        "id": "item_1", "text": "Atomic Habits", "done": True, "dueDate": None, "repeatDaily": False}
 
 
 def test_delete_list(client):

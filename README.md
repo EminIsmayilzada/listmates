@@ -52,7 +52,19 @@ uvicorn app.main:app --reload
 - API docs: http://127.0.0.1:8000/docs
 - Tests: `python -m pytest`
 
-The backend currently runs on the in-memory mock data from Assignment 2. MongoDB replaces it in issue FR-02.
+The backend stores lists in MongoDB (`MONGODB_URI` in `backend/.env`). Outside production, an empty
+database is filled on startup with the Assignment 2 mock users and seed lists. Tests use mongomock.
+
+To reset your database to a full demo state, run from `backend/`:
+
+```bash
+python -m app.seed
+```
+
+**This deletes everything in the database named in `MONGODB_DB`**, then inserts the 3 mock users,
+the 9 seed lists, an accepted follow (user-b follows user-a) and about two months of activity
+events for user-a and user-b (data for the AI monthly report). To protect other databases, it only
+runs when `MONGODB_DB` starts with `listmates`.
 
 ## Run the frontend
 
