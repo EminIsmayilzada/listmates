@@ -73,7 +73,35 @@ def check_order_body(body: dict, field: str, current_ids: list[str]) -> list[str
 
 
 READ_ONLY_FIELDS = ("id", "ownerId", "createdAt", "updatedAt")
-LIST_FIELDS = ("title", "description", "visibility", "groupId", "items")
+LIST_FIELDS = ("title", "description", "visibility", "groupId", "items", "notes")
+MAX_NOTES_BYTES = 100_000  # the notes as JSON; images are files (GridFS), not part of this
+
+
+def check_notes(notes, details: list) -> list[dict] | None:
+    """Notes are a BlockNote document: an array of block objects, at most MAX_NOTES_BYTES as JSON.
+
+    Adds problems to `details`; returns the notes when they are valid.
+    """
+    if not isinstance(notes, list) or not all(isinstance(block, dict) for block in notes):
+        details.append({"field": "notes", "message": "notes must be an array of editor blocks."})
+        return None
+    if len(json.dumps(notes, ensure_ascii=False).encode()) > MAX_NOTES_BYTES:
+        details.append({"field": "notes", "message": "The notes are too long (at most 100 KB)."})
+        return None
+    return notes
+
+
+def check_notes_body(body: dict) -> list[dict]:
+    """The body of PUT /lists/{id}/notes: exactly {"notes": [...]}."""
+    details = [{"field": name, "message": "Unknown field."} for name in body if name != "notes"]
+    notes = None
+    if "notes" not in body:
+        details.append({"field": "notes", "message": "notes is required."})
+    else:
+        notes = check_notes(body["notes"], details)
+    if details:
+        raise validation_error(details)
+    return notes
 ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py
 MAX_ITEMS = 50
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -178,7 +206,10 @@ def check_list_body(body: dict, replacing: bool) -> dict:
             if clean is not None:
                 clean_items.append(clean)
 
+    # Optional. Left out of a PUT, the list keeps its notes (None means "unchanged").
+    notes = check_notes(body["notes"], details) if "notes" in body else None
+
     if details:
         raise validation_error(details)
     return {"title": title.strip(), "description": description.strip(),
-            "visibility": visibility, "groupId": group_id, "items": clean_items}
+            "visibility": visibility, "groupId": group_id, "items": clean_items, "notes": notes}

@@ -34,6 +34,8 @@ export type TodoList = {
   visibility: Visibility
   groupId: string | null
   items: Item[]
+  /** BlockNote editor blocks. Saved with PUT /lists/{id}/notes. */
+  notes: unknown[]
   createdAt: string
   updatedAt: string
 }

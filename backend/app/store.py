@@ -65,6 +65,7 @@ def _to_api(doc: TodoList) -> dict:
         "groupId": None if doc.groupId is None else str(doc.groupId),
         "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS}
                   for item in sorted(doc.items, key=lambda item: item.position)],
+        "notes": doc.notes,
         "createdAt": _format_time(doc.createdAt), "updatedAt": _format_time(doc.updatedAt),
     }
 
@@ -150,6 +151,7 @@ async def create_list(owner_id: str, fields: dict) -> dict:
                    description=fields["description"], visibility=fields["visibility"],
                    groupId=fields["groupId"], position=0 if last is None else last.position + 1,
                    items=await _build_items(fields["items"], old=[]),
+                   notes=fields.get("notes") or [],
                    createdAt=now, updatedAt=now)
     await doc.insert()
     await _log_item_changes(doc, old=[])
@@ -165,10 +167,19 @@ async def replace_list(list_id: str, fields: dict) -> dict:
     doc.visibility = fields["visibility"]
     doc.groupId = None if fields["groupId"] is None else PydanticObjectId(fields["groupId"])
     doc.items = await _build_items(fields["items"], old=old_items)
+    if fields.get("notes") is not None:  # left out of the body: keep the notes
+        doc.notes = fields["notes"]
     doc.updatedAt = utcnow()
     await doc.save()
     await _log_item_changes(doc, old=old_items)
     return _to_api(doc)
+
+
+async def save_notes(list_id: str, notes: list[dict]) -> dict:
+    """Replace only the list's notes (the editor autosaves often, so tasks are left alone)."""
+    await TodoList.get_motor_collection().update_one(
+        {"_id": list_id}, {"$set": {"notes": notes, "updatedAt": utcnow()}})
+    return _to_api(await TodoList.get(list_id))
 
 
 async def list_ids_of(owner_id: str) -> list[str]:

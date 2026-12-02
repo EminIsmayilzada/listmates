@@ -1,0 +1,103 @@
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeftIcon, EyeIcon } from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+
+import { TaskList } from '@/components/lists/TaskList'
+import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
+import { NotesEditor } from '@/components/notes/NotesEditor'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/hooks/useAuth'
+import { isApiError } from '@/lib/api'
+import { fetchList, listKey } from '@/lib/lists'
+
+/** One list: its tasks and notes. Lists of other people open read-only. */
+export function ListPage() {
+  const { listId = '' } = useParams()
+  const { user } = useAuth()
+  const list = useQuery({ queryKey: listKey(listId), queryFn: () => fetchList(listId) })
+
+  if (list.isPending) return <ListPageSkeleton />
+
+  if (list.isError) {
+    // A bad id, a deleted list and someone's private list all look the same (the API answers 404).
+    const missing = isApiError(list.error, 'LIST_NOT_FOUND') || isApiError(list.error, 'VALIDATION_ERROR')
+    return (
+      <section className="flex flex-col items-center gap-4 py-16 text-center">
+        <h1 className="text-2xl font-bold tracking-tight">{missing ? 'List not found' : "Couldn't load this list"}</h1>
+        <p className="max-w-md text-muted-foreground">
+          {missing ? "This list doesn't exist, or you don't have access to it." : list.error.message}
+        </p>
+        <div className="flex gap-2">
+          {!missing && (
+            <Button variant="outline" onClick={() => list.refetch()}>
+              Try again
+            </Button>
+          )}
+          <Button asChild>
+            <Link to="/lists">Go to My lists</Link>
+          </Button>
+        </div>
+      </section>
+    )
+  }
+
+  const data = list.data
+  // The server checks this again on every save; here it only decides what to show.
+  const editable = user !== null && (user.id === data.ownerId || user.role === 'admin')
+
+  return (
+    <article className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-3">
+        <Link
+          to="/lists"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeftIcon className="size-4" />
+          My lists
+        </Link>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="min-w-0 text-2xl font-bold tracking-tight break-words sm:text-3xl">{data.title}</h1>
+          <VisibilityBadge visibility={data.visibility} className="mt-1.5" />
+        </div>
+        {data.description && <p className="text-muted-foreground">{data.description}</p>}
+        {!editable && (
+          <p className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-sm text-muted-foreground">
+            <EyeIcon className="size-4" />
+            You're viewing someone else's list. Only its owner can change it.
+          </p>
+        )}
+      </div>
+
+      <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+        <TaskList list={data} editable={editable} />
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+        {!editable && data.notes.length === 0 ? (
+          <div className="space-y-3">
+            <h2 className="text-lg font-semibold">Notes</h2>
+            <p className="text-sm text-muted-foreground">No notes.</p>
+          </div>
+        ) : (
+          <NotesEditor key={data.id} listId={data.id} initialNotes={data.notes} editable={editable} />
+        )}
+      </section>
+    </article>
+  )
+}
+
+function ListPageSkeleton() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-6" aria-label="Loading list">
+      <Skeleton className="h-4 w-20" />
+      <Skeleton className="h-9 w-2/3" />
+      <div className="space-y-3 rounded-xl border border-border bg-card p-6">
+        <Skeleton className="h-5 w-24" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+      <Skeleton className="h-40 w-full rounded-xl" />
+    </div>
+  )
+}

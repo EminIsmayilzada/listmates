@@ -1,0 +1,14 @@
+/* BlockNote in our colors and font (https://www.blocknotejs.org/docs/styling-theming/themes). */
+.bn-container[data-color-scheme] {
+  --bn-font-family: var(--font-sans);
+  --bn-colors-editor-background: transparent;
+  --bn-colors-editor-text: #1d2b3a;
+  --bn-colors-side-menu: #55657a;
+  --bn-colors-highlights-blue-text: #1f7a8c;
+  --bn-border-radius: 8px;
+}
+
+/* Our cards already have padding; keep room on the left only for the drag/+ menu. */
+.bn-container .bn-editor {
+  padding-inline: 44px 0;
+}
