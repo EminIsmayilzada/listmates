@@ -59,7 +59,8 @@ def _to_api(doc: TodoList) -> dict:
     return {
         "id": doc.id, "ownerId": doc.ownerId, "title": doc.title,
         "description": doc.description, "visibility": doc.visibility,
-        "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS} for item in doc.items],
+        "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS}
+                  for item in sorted(doc.items, key=lambda item: item.position)],
         "createdAt": _format_time(doc.createdAt), "updatedAt": _format_time(doc.updatedAt),
     }
 
@@ -117,13 +118,18 @@ async def _log_item_changes(doc: TodoList, old: list[Item]) -> None:
 # --- Lists -------------------------------------------------------------------
 
 async def find_lists(owner_id: str | None = None, visibility: str | None = None) -> list[dict]:
-    """Lists matching the filters, oldest first. owner_id=None means every owner."""
+    """Lists matching the filters. owner_id=None means every owner.
+
+    One owner's lists come in the order they chose (position). Positions of different owners
+    cannot be compared, so lists of every owner come oldest first.
+    """
     query = {}
     if owner_id is not None:
         query["ownerId"] = owner_id
     if visibility is not None:
         query["visibility"] = visibility
-    found = await TodoList.find(query).sort("+createdAt", "+_id").to_list()
+    order = ["+createdAt", "+_id"] if owner_id is None else ["+position", "+createdAt", "+_id"]
+    found = await TodoList.find(query).sort(*order).to_list()
     return [_to_api(doc) for doc in found]
 
 
@@ -133,10 +139,12 @@ async def get_list(list_id: str) -> dict | None:
 
 
 async def create_list(owner_id: str, fields: dict) -> dict:
-    """Save a new list. `fields` holds title, description, visibility and items."""
+    """Save a new list after the owner's other lists. `fields` holds title, description, visibility and items."""
     now = utcnow()
+    last = await TodoList.find({"ownerId": owner_id}).sort("-position").first_or_none()
     doc = TodoList(id=await next_list_id(), ownerId=owner_id, title=fields["title"],
                    description=fields["description"], visibility=fields["visibility"],
+                   position=0 if last is None else last.position + 1,
                    items=await _build_items(fields["items"], old=[]),
                    createdAt=now, updatedAt=now)
     await doc.insert()
@@ -155,6 +163,32 @@ async def replace_list(list_id: str, fields: dict) -> dict:
     doc.updatedAt = utcnow()
     await doc.save()
     await _log_item_changes(doc, old=old_items)
+    return _to_api(doc)
+
+
+async def list_ids_of(owner_id: str) -> list[str]:
+    """The IDs of every list this user owns."""
+    return [doc.id for doc in await TodoList.find({"ownerId": owner_id}).to_list()]
+
+
+async def reorder_lists(owner_id: str, list_ids: list[str]) -> list[dict]:
+    """Save the owner's dashboard order and return their lists in it. updatedAt stays the same."""
+    # One update per list: mongomock's bulk_write does not work with our pymongo version.
+    for position, list_id in enumerate(list_ids):
+        await TodoList.get_motor_collection().update_one(
+            {"_id": list_id, "ownerId": owner_id}, {"$set": {"position": position}})
+    return await find_lists(owner_id=owner_id)
+
+
+async def reorder_items(list_id: str, item_ids: list[str]) -> dict:
+    """Save the order of a list's items. An item missing from item_ids goes to the end."""
+    doc = await TodoList.get(list_id)
+    rank = {item_id: position for position, item_id in enumerate(item_ids)}
+    doc.items.sort(key=lambda item: rank.get(item.id, len(rank)))
+    for position, item in enumerate(doc.items):
+        item.position = position
+    doc.updatedAt = utcnow()
+    await doc.save()
     return _to_api(doc)
 
 

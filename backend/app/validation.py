@@ -53,6 +53,23 @@ def check_list_query(page: str | None, per_page: str | None,
     return page_number, per_page_number, visibility
 
 
+def check_order_body(body: dict, field: str, current_ids: list[str]) -> list[str]:
+    """Check an order body: `field` must hold every ID in current_ids exactly once, and nothing else.
+
+    An ID of someone else's list gets the same message as one that does not exist.
+    """
+    details = [{"field": name, "message": "Unknown field."} for name in body if name != field]
+    ids = body.get(field)
+    if not isinstance(ids, list) or not all(isinstance(value, str) for value in ids):
+        details.append({"field": field, "message": f"{field} is required and must be an array of IDs."})
+    elif len(ids) != len(current_ids) or set(ids) != set(current_ids):
+        details.append({"field": field,
+                        "message": f"{field} must contain each of the current IDs exactly once and no others."})
+    if details:
+        raise validation_error(details)
+    return ids
+
+
 READ_ONLY_FIELDS = ("id", "ownerId", "createdAt", "updatedAt")
 LIST_FIELDS = ("title", "description", "visibility", "items")
 ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py

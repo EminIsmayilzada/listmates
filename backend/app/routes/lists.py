@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from app import store
 from app.auth import get_current_user
 from app.envelope import public_limit_reached, success
-from app.permissions import get_accessible_list, owner_filter_for
-from app.validation import check_list_body, check_list_id, check_list_query, parse_json_object
+from app.permissions import get_accessible_list, get_owned_list, owner_filter_for
+from app.validation import check_list_body, check_list_id, check_list_query, check_order_body, parse_json_object
 
 router = APIRouter(prefix="/api/v1/lists", tags=["lists"])
 
@@ -34,6 +34,14 @@ LIST_BODY_DOCS = {
         }},
     }
 }
+
+
+def order_body_docs(field: str, example: list[str]) -> dict:
+    """Swagger description of the body of the two order endpoints."""
+    return {"requestBody": {"required": True, "content": {"application/json": {
+        "schema": {"type": "object", "required": [field], "additionalProperties": False, "properties": {
+            field: {"type": "array", "uniqueItems": True, "items": {"type": "string"}}}},
+        "example": {field: example}}}}}
 
 
 @router.get("", summary="List your lists (all lists for admin)")
@@ -67,6 +75,25 @@ async def create_list(request: Request, user: dict = Depends(get_current_user)):
     new_list = await store.create_list(user["id"], fields)
     return success(new_list, "List created successfully.", status_code=201,
                    headers={"Location": f"/api/v1/lists/{new_list['id']}"})
+
+
+# Must stay above PUT /{list_id}, or "order" would be taken as a list ID.
+@router.put("/order", summary="Reorder your lists",
+            openapi_extra=order_body_docs("listIds", ["list_103", "list_101", "list_102"]))
+async def reorder_lists(request: Request, user: dict = Depends(get_current_user)):
+    body = parse_json_object(await request.body())
+    list_ids = check_order_body(body, "listIds", await store.list_ids_of(user["id"]))
+    return success(await store.reorder_lists(user["id"], list_ids), "List order saved.")
+
+
+@router.put("/{list_id}/items/order", summary="Reorder a list's items (owner only)",
+            openapi_extra=order_body_docs("itemIds", ["item_7", "item_6"]))
+async def reorder_items(list_id: str, request: Request, user: dict = Depends(get_current_user)):
+    check_list_id(list_id)
+    existing = await get_owned_list(user, list_id)
+    body = parse_json_object(await request.body())
+    item_ids = check_order_body(body, "itemIds", [item["id"] for item in existing["items"]])
+    return success(await store.reorder_items(list_id, item_ids), "Item order saved.")
 
 
 @router.put("/{list_id}", summary="Replace a list", openapi_extra=LIST_BODY_DOCS)

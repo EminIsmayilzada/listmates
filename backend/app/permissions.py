@@ -19,6 +19,14 @@ async def get_accessible_list(user: dict, list_id: str) -> dict:
     return found
 
 
+async def get_owned_list(user: dict, list_id: str) -> dict:
+    """Return the list only to its owner. An admin may see it, so they get 403 and not 404."""
+    found = await get_accessible_list(user, list_id)
+    if found["ownerId"] != user["id"]:
+        raise forbidden("Only the owner of the list can do this.")
+    return found
+
+
 def owner_filter_for(user: dict, requested_owner: str | None) -> str | None:
     """Whose lists GET /lists may return. None means every owner (admin only)."""
     if is_admin(user):
