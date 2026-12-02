@@ -3,7 +3,7 @@
 The endpoints only talk to these functions, and they get back plain dicts that
 look exactly like the API JSON (docs/API.md, section 7). Every function is async.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from app.mock_data import USERS, seed_lists
 from app.models import ActivityEvent, Counter, Item, TodoList, User, next_item_ids, next_list_id
@@ -190,6 +190,32 @@ async def reorder_items(list_id: str, item_ids: list[str]) -> dict:
     doc.updatedAt = utcnow()
     await doc.save()
     return _to_api(doc)
+
+
+async def reset_daily_items(missed_day: date, missed_at: datetime) -> None:
+    """Record missed_day on every daily item that is not done, then set the done ones back to not done.
+
+    Each missed item also gets a task_missed event for the list's owner, dated missed_at.
+    updatedAt stays the same: nobody edited the list. Every item is changed with its own atomic
+    update that checks its state again, so the job never overwrites a user's edit.
+    """
+    lists = TodoList.get_motor_collection()
+    day = missed_day.isoformat()
+
+    def matching(doc: TodoList, item: Item, **state) -> dict:
+        return {"_id": doc.id, "items": {"$elemMatch": {"id": item.id, "repeatDaily": True, **state}}}
+
+    for doc in await TodoList.find({"items.repeatDaily": True}).to_list():
+        for item in doc.items:
+            if not item.repeatDaily:
+                continue
+            if item.done:
+                await lists.update_one(matching(doc, item, done=True), {"$set": {"items.$.done": False}})
+                continue
+            result = await lists.update_one(matching(doc, item, done=False, missedOn={"$ne": day}),
+                                            {"$push": {"items.$.missedOn": day}})
+            if result.modified_count:  # 0 when this day is already recorded
+                await log_activity(doc.ownerId, "task_missed", doc.id, item.id, createdAt=missed_at)
 
 
 async def delete_list(list_id: str) -> None:
