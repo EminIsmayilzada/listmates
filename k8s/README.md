@@ -13,5 +13,6 @@ Local setup (added in the Kubernetes issue):
 minikube start
 helm repo add mongodb https://mongodb.github.io/helm-charts
 helm install mongodb-kubernetes mongodb/mongodb-kubernetes -n mongodb --create-namespace
-kubectl apply -f k8s/mongodb/
+cp k8s/mongodb/secret.example.yaml k8s/mongodb/secret.yaml   # then set a password in it
+kubectl apply -f k8s/mongodb/namespace.yaml -f k8s/mongodb/secret.yaml -f k8s/mongodb/replicaset.yaml
 ```
