@@ -225,6 +225,14 @@ def test_unverified_email_is_refused(client, google):
     assert find_user(client, googleSub="google-123") is None
 
 
+def test_after_google_sign_in_the_cookie_signs_requests(client, google):
+    finish_login(client, start_login(client))  # the test client keeps the cookie, like a browser
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["data"]["email"] == "nigar@example.com"
+    assert client.get("/api/v1/lists").status_code == 200
+
+
 # --- /auth/me and /auth/logout -----------------------------------------------
 
 def test_me_returns_the_account_without_secrets(client):

@@ -52,13 +52,21 @@ def invalid_json() -> ApiError:
 
 def auth_required() -> ApiError:
     return ApiError(401, "AUTH_REQUIRED",
-                    "Sign in first: add the header Authorization: Bearer <token>.",
+                    "Sign in first. (In development you can also add the header "
+                    "Authorization: Bearer <token>.)",
                     headers={"WWW-Authenticate": "Bearer"})
 
 
 def invalid_token() -> ApiError:
     return ApiError(401, "INVALID_TOKEN",
                     "The token is missing its Bearer prefix or is not valid.",
+                    headers={"WWW-Authenticate": "Bearer"})
+
+
+def invalid_session() -> ApiError:
+    """The login cookie is expired, was changed, or belongs to a deleted account."""
+    return ApiError(401, "INVALID_TOKEN",
+                    "Your sign-in has expired or is not valid. Please sign in again.",
                     headers={"WWW-Authenticate": "Bearer"})
 
 
