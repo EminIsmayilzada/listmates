@@ -68,7 +68,14 @@ runs when `MONGODB_DB` starts with `listmates`.
 
 ## Run the frontend
 
-Coming in the frontend setup issue (`npm install`, `npm run dev`, then http://localhost:5173).
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 (use `localhost`, not `127.0.0.1`). With the backend running, `/api` calls are
+proxied to it. Build with `npm run build`. More in `frontend/README.md`.
 
 ## How we work
 
