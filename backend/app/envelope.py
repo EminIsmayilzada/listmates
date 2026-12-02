@@ -70,6 +70,12 @@ def list_not_found(list_id: str) -> ApiError:
     return ApiError(404, "LIST_NOT_FOUND", f"No list with ID {list_id} was found.")
 
 
+def google_not_configured() -> ApiError:
+    return ApiError(503, "GOOGLE_NOT_CONFIGURED",
+                    "Google sign-in is not set up on this server. Fill in the GOOGLE_* and JWT_SECRET "
+                    "values in backend/.env.")
+
+
 def public_limit_reached() -> ApiError:
     return ApiError(409, "PUBLIC_LIST_LIMIT_REACHED",
                     "You already have 4 Public lists. Make one of them Network or Personal first.")

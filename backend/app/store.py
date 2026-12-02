@@ -172,3 +172,54 @@ async def count_public(owner_id: str, exclude_id: str | None = None) -> int:
 
 async def count_lists() -> int:
     return await TodoList.count()
+
+
+# --- Users -------------------------------------------------------------------
+
+def _own_user_to_api(doc: User) -> dict:
+    """The signed-in user's own account, for GET /auth/me.
+
+    googleSub and googleRefreshToken are never returned, not even to the user.
+    """
+    return {
+        "id": doc.id, "name": doc.name, "email": doc.email, "role": doc.role,
+        "avatarUrl": doc.avatarUrl, "bio": doc.bio, "socialLinks": doc.socialLinks,
+        "emailOptOut": doc.emailOptOut, "googleReconnectNeeded": doc.googleReconnectNeeded,
+        "currentStreak": doc.currentStreak, "longestStreak": doc.longestStreak,
+        "createdAt": _format_time(doc.createdAt),
+    }
+
+
+async def get_user(user_id: str) -> dict | None:
+    doc = await User.get(user_id)
+    return None if doc is None else _own_user_to_api(doc)
+
+
+async def save_google_user(google_sub: str, email: str, name: str, avatar_url: str | None,
+                           refresh_token: str | None) -> dict:
+    """Create or update the user who just signed in with Google, and return their account.
+
+    Found by googleSub first; else an existing account with the same email that never used Google
+    is linked; else a new user is made (ID user_<hex>, see app/models/user.py). Name and avatar come
+    from Google every time. The refresh token is replaced only when Google sends a new one.
+    """
+    doc = await User.find_one({"googleSub": google_sub})
+    if doc is None:
+        doc = await User.find_one({"email": email, "googleSub": None})
+
+    if doc is None:
+        doc = User(name=name, email=email, googleSub=google_sub, avatarUrl=avatar_url,
+                   googleRefreshToken=refresh_token)
+        await doc.insert()
+        return _own_user_to_api(doc)
+
+    doc.googleSub = google_sub
+    doc.name = name
+    doc.email = email
+    doc.avatarUrl = avatar_url
+    if refresh_token:
+        doc.googleRefreshToken = refresh_token
+    doc.googleReconnectNeeded = False  # they just gave consent again
+    doc.updatedAt = utcnow()
+    await doc.save()
+    return _own_user_to_api(doc)

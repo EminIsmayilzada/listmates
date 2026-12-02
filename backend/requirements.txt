@@ -6,7 +6,9 @@ motor==3.7.1
 pydantic-settings==2.16.3
 apscheduler==3.11.3
 tzdata==2026.6  # Asia/Baku timezone on Windows and slim Linux images
+# Google sign-in: HTTP calls to Google (also used by FastAPI's TestClient) and the login cookie's JWT
+httpx2==2.16.0
+pyjwt==2.15.1
 # for the automated tests
 pytest==9.2.0
-httpx2==2.16.0
 mongomock-motor==0.0.36
