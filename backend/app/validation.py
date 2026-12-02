@@ -9,8 +9,10 @@ from datetime import date
 
 from app.envelope import invalid_json, validation_error
 
-VISIBILITIES = ("personal", "network", "public")
+VISIBILITIES = ("personal", "network", "public", "group")
+VISIBILITY_MESSAGE = "Visibility must be personal, network, public or group."
 LIST_ID_PATTERN = re.compile(r"^list_[0-9]+$")
+GROUP_ID_PATTERN = re.compile(r"[0-9a-f]{24}")
 ITEM_ID_PATTERN = re.compile(r"item_[0-9]+")
 
 
@@ -47,7 +49,7 @@ def check_list_query(page: str | None, per_page: str | None,
     if per_page_number is None or not 1 <= per_page_number <= 50:
         details.append({"field": "perPage", "message": "perPage must be between 1 and 50."})
     if visibility is not None and visibility not in VISIBILITIES:
-        details.append({"field": "visibility", "message": "Visibility must be personal, network or public."})
+        details.append({"field": "visibility", "message": VISIBILITY_MESSAGE})
     if details:
         raise validation_error(details)
     return page_number, per_page_number, visibility
@@ -71,7 +73,7 @@ def check_order_body(body: dict, field: str, current_ids: list[str]) -> list[str
 
 
 READ_ONLY_FIELDS = ("id", "ownerId", "createdAt", "updatedAt")
-LIST_FIELDS = ("title", "description", "visibility", "items")
+LIST_FIELDS = ("title", "description", "visibility", "groupId", "items")
 ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py
 MAX_ITEMS = 50
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -122,7 +124,7 @@ def _check_item(item, prefix: str, details: list) -> dict | None:
 def check_list_body(body: dict, replacing: bool) -> dict:
     """Check a POST body (replacing=False) or a PUT body (replacing=True).
 
-    Returns clean fields (title, description, visibility, items),
+    Returns clean fields (title, description, visibility, groupId, items),
     or raises VALIDATION_ERROR listing every problem.
     """
     details: list[dict] = []
@@ -142,12 +144,19 @@ def check_list_body(body: dict, replacing: bool) -> dict:
     if "visibility" in body:
         visibility = body["visibility"]
         if visibility not in VISIBILITIES:
-            details.append({"field": "visibility", "message": "Visibility must be personal, network or public."})
+            details.append({"field": "visibility", "message": VISIBILITY_MESSAGE})
     elif replacing:
         visibility = None
         details.append({"field": "visibility", "message": "Visibility is required when replacing a list."})
     else:
         visibility = "personal"
+
+    group_id = body.get("groupId")
+    if visibility == "group":
+        if not isinstance(group_id, str) or not GROUP_ID_PATTERN.fullmatch(group_id):
+            details.append({"field": "groupId", "message": "A group list needs the groupId of one of your groups."})
+    elif group_id is not None:
+        details.append({"field": "groupId", "message": "groupId is only allowed when visibility is group."})
 
     for field in body:
         if field in READ_ONLY_FIELDS:
@@ -172,4 +181,4 @@ def check_list_body(body: dict, replacing: bool) -> dict:
     if details:
         raise validation_error(details)
     return {"title": title.strip(), "description": description.strip(),
-            "visibility": visibility, "items": clean_items}
+            "visibility": visibility, "groupId": group_id, "items": clean_items}

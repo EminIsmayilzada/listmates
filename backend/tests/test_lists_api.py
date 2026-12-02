@@ -148,25 +148,25 @@ def test_token_checked_before_anything_else(client):
 
 # --- Authorization -----------------------------------------------------------
 
-def test_user_a_cannot_touch_user_b_lists(client):
-    assert client.get("/api/v1/lists/list_201", headers=auth("a")).status_code == 404
+def test_user_a_can_see_but_not_change_user_b_public_list(client):
+    assert client.get("/api/v1/lists/list_201", headers=auth("a")).status_code == 200
     assert client.put("/api/v1/lists/list_201", json={"title": "Mine now", "visibility": "public"},
-                      headers=auth("a")).status_code == 404
-    assert client.delete("/api/v1/lists/list_201", headers=auth("a")).status_code == 404
+                      headers=auth("a")).status_code == 403
+    assert client.delete("/api/v1/lists/list_201", headers=auth("a")).status_code == 403
 
 
-def test_user_b_cannot_touch_user_a_lists(client):
-    for response in (client.get("/api/v1/lists/list_101", headers=auth("b")),
-                     client.put("/api/v1/lists/list_101", json={"title": "Mine now", "visibility": "public"},
+def test_user_b_cannot_touch_user_a_personal_list(client):
+    for response in (client.get("/api/v1/lists/list_103", headers=auth("b")),
+                     client.put("/api/v1/lists/list_103", json={"title": "Mine now", "visibility": "public"},
                                 headers=auth("b")),
-                     client.delete("/api/v1/lists/list_101", headers=auth("b"))):
+                     client.delete("/api/v1/lists/list_103", headers=auth("b"))):
         assert response.status_code == 404
         assert response.json()["error"] == {"code": "LIST_NOT_FOUND",
-                                            "message": "No list with ID list_101 was found."}
+                                            "message": "No list with ID list_103 was found."}
 
 
-def test_other_users_list_looks_like_a_missing_list(client):
-    other = client.get("/api/v1/lists/list_201", headers=auth("a")).json()["error"]["code"]
+def test_other_users_hidden_list_looks_like_a_missing_list(client):
+    other = client.get("/api/v1/lists/list_203", headers=auth("a")).json()["error"]["code"]
     missing = client.get("/api/v1/lists/list_999", headers=auth("a")).json()["error"]["code"]
     assert other == missing == "LIST_NOT_FOUND"
 

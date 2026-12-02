@@ -5,8 +5,11 @@ look exactly like the API JSON (docs/API.md, section 7). Every function is async
 """
 from datetime import date, datetime, timezone
 
+from beanie import PydanticObjectId
+
 from app.mock_data import USERS, seed_lists
-from app.models import ActivityEvent, Counter, Item, TodoList, User, next_item_ids, next_list_id
+from app.models import (ActivityEvent, Counter, Follow, Group, Item, TodoList, User,
+                        next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
 
@@ -17,8 +20,8 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")
 # --- Seed data ---------------------------------------------------------------
 
 async def reset() -> None:
-    """Empty users, lists, counters and activity events, then load the seed data. Used by the tests."""
-    for model in (User, TodoList, Counter, ActivityEvent):
+    """Empty the collections the tests write to, then load the seed data. Used by the tests."""
+    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -55,10 +58,11 @@ def _format_time(moment: datetime) -> str:
 
 
 def _to_api(doc: TodoList) -> dict:
-    """The list as the API shows it. Internal fields (groupId, position, missedOn, ...) stay hidden."""
+    """The list as the API shows it. Internal fields (position, missedOn, ...) stay hidden."""
     return {
         "id": doc.id, "ownerId": doc.ownerId, "title": doc.title,
         "description": doc.description, "visibility": doc.visibility,
+        "groupId": None if doc.groupId is None else str(doc.groupId),
         "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS}
                   for item in sorted(doc.items, key=lambda item: item.position)],
         "createdAt": _format_time(doc.createdAt), "updatedAt": _format_time(doc.updatedAt),
@@ -139,12 +143,12 @@ async def get_list(list_id: str) -> dict | None:
 
 
 async def create_list(owner_id: str, fields: dict) -> dict:
-    """Save a new list after the owner's other lists. `fields` holds title, description, visibility and items."""
+    """Save a new list after the owner's other lists. `fields` comes from check_list_body."""
     now = utcnow()
     last = await TodoList.find({"ownerId": owner_id}).sort("-position").first_or_none()
     doc = TodoList(id=await next_list_id(), ownerId=owner_id, title=fields["title"],
                    description=fields["description"], visibility=fields["visibility"],
-                   position=0 if last is None else last.position + 1,
+                   groupId=fields["groupId"], position=0 if last is None else last.position + 1,
                    items=await _build_items(fields["items"], old=[]),
                    createdAt=now, updatedAt=now)
     await doc.insert()
@@ -159,6 +163,7 @@ async def replace_list(list_id: str, fields: dict) -> dict:
     doc.title = fields["title"]
     doc.description = fields["description"]
     doc.visibility = fields["visibility"]
+    doc.groupId = None if fields["groupId"] is None else PydanticObjectId(fields["groupId"])
     doc.items = await _build_items(fields["items"], old=old_items)
     doc.updatedAt = utcnow()
     await doc.save()
@@ -232,3 +237,17 @@ async def count_public(owner_id: str, exclude_id: str | None = None) -> int:
 
 async def count_lists() -> int:
     return await TodoList.count()
+
+
+# --- Follows and groups ------------------------------------------------------
+
+async def is_accepted_follower(follower_id: str, following_id: str) -> bool:
+    """Does follower_id follow following_id? A pending request does not count."""
+    return await Follow.find_one({"followerId": follower_id, "followingId": following_id,
+                                  "status": "accepted"}) is not None
+
+
+async def is_group_member(user_id: str, group_id: str) -> bool:
+    """Does this user lead or belong to the group? False when the group does not exist."""
+    group = await Group.get(PydanticObjectId(group_id))
+    return group is not None and (group.leaderId == user_id or user_id in group.memberIds)

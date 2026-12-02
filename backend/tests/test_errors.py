@@ -108,9 +108,10 @@ def test_making_a_list_public_on_update_conflicts(client):
 
 
 def test_ownership_checked_before_body(client):
-    response = client.put("/api/v1/lists/list_201", content="{broken",
-                          headers={**auth("a"), "Content-Type": "application/json"})
-    assert response.status_code == 404
+    for list_id, status in (("list_203", 404), ("list_201", 403)):  # personal, public
+        response = client.put(f"/api/v1/lists/{list_id}", content="{broken",
+                              headers={**auth("a"), "Content-Type": "application/json"})
+        assert response.status_code == status
 
 
 def test_method_not_allowed(client):

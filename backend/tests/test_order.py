@@ -154,7 +154,8 @@ def test_item_ids_must_be_exactly_the_lists_items(client, sent):
 
 def test_only_the_owner_reorders_items(client):
     order = ["item_3", "item_1", "item_2"]
-    assert_error(put_items(client, order, who="b"), 404, "LIST_NOT_FOUND")
+    assert_error(put_items(client, order, who="b"), 403, "FORBIDDEN")  # public: B can see it
+    assert_error(put_items(client, ["item_7", "item_6"], "list_103", who="b"), 404, "LIST_NOT_FOUND")  # personal
     assert_error(put_items(client, order, "list_999"), 404, "LIST_NOT_FOUND")
     assert_error(put_items(client, order, who="admin"), 403, "FORBIDDEN")
     assert item_ids(client.get(f"{LISTS}/list_101", headers=auth("a"))) == ["item_1", "item_2", "item_3"]
@@ -166,6 +167,8 @@ def test_item_order_check_order(client):
     assert_error(client.put(url, content="{broken"), 401, "AUTH_REQUIRED")
     assert_error(client.put(f"{LISTS}/abc/items/order", content="{broken", headers=auth("a")),
                  400, "VALIDATION_ERROR")
-    assert_error(client.put(url, content="{broken", headers=auth("b")), 404, "LIST_NOT_FOUND")
+    assert_error(client.put(url, content="{broken", headers=auth("b")), 403, "FORBIDDEN")
+    assert_error(client.put(f"{LISTS}/list_103/items/order", content="{broken", headers=auth("b")),
+                 404, "LIST_NOT_FOUND")
     assert_error(client.put(url, content="{broken", headers=auth("admin")), 403, "FORBIDDEN")
     assert_error(client.put(url, content="{broken", headers=auth("a")), 400, "INVALID_JSON")
