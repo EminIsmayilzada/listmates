@@ -1,21 +1,34 @@
 """Is this user allowed? Ownership and role rules (docs/API.md, section 4)."""
 from app import store
 from app.envelope import forbidden, list_not_found
+from app.visibility import can_view, is_admin
 
 
-def is_admin(user: dict) -> bool:
-    return user["role"] == "admin"
+async def get_viewable_list(user: dict, list_id: str) -> dict:
+    """Return the list if the user can see it (app/visibility.py).
 
-
-async def get_accessible_list(user: dict, list_id: str) -> dict:
-    """Return the list if the user owns it or is an admin.
-
-    Other users' lists answer 404, exactly like a missing list, so nobody can
+    A list they cannot see answers 404, exactly like a missing list, so nobody can
     find out which IDs exist ("Our choice: 404 instead of 403" in docs/API.md).
     """
     found = await store.get_list(list_id)
-    if found is None or (not is_admin(user) and found["ownerId"] != user["id"]):
+    if found is None or not await can_view(user, found):
         raise list_not_found(list_id)
+    return found
+
+
+async def get_editable_list(user: dict, list_id: str) -> dict:
+    """Return the list to its owner or an admin. 403 if the user can only see it, 404 if they cannot."""
+    found = await get_viewable_list(user, list_id)
+    if found["ownerId"] != user["id"] and not is_admin(user):
+        raise forbidden("Only the owner of the list can change or delete it.")
+    return found
+
+
+async def get_owned_list(user: dict, list_id: str) -> dict:
+    """Return the list only to its owner. Anyone else who can see it, even an admin, gets 403."""
+    found = await get_viewable_list(user, list_id)
+    if found["ownerId"] != user["id"]:
+        raise forbidden("Only the owner of the list can do this.")
     return found
 
 

@@ -3,10 +3,13 @@
 The endpoints only talk to these functions, and they get back plain dicts that
 look exactly like the API JSON (docs/API.md, section 7). Every function is async.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+
+from beanie import PydanticObjectId
 
 from app.mock_data import USERS, seed_lists
-from app.models import ActivityEvent, Counter, Item, TodoList, User, next_item_ids, next_list_id
+from app.models import (ActivityEvent, Counter, Follow, Group, Item, TodoList, User,
+                        next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
 
@@ -17,8 +20,8 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")
 # --- Seed data ---------------------------------------------------------------
 
 async def reset() -> None:
-    """Empty users, lists, counters and activity events, then load the seed data. Used by the tests."""
-    for model in (User, TodoList, Counter, ActivityEvent):
+    """Empty the collections the tests write to, then load the seed data. Used by the tests."""
+    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -55,11 +58,13 @@ def _format_time(moment: datetime) -> str:
 
 
 def _to_api(doc: TodoList) -> dict:
-    """The list as the API shows it. Internal fields (groupId, position, missedOn, ...) stay hidden."""
+    """The list as the API shows it. Internal fields (position, missedOn, ...) stay hidden."""
     return {
         "id": doc.id, "ownerId": doc.ownerId, "title": doc.title,
         "description": doc.description, "visibility": doc.visibility,
-        "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS} for item in doc.items],
+        "groupId": None if doc.groupId is None else str(doc.groupId),
+        "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS}
+                  for item in sorted(doc.items, key=lambda item: item.position)],
         "createdAt": _format_time(doc.createdAt), "updatedAt": _format_time(doc.updatedAt),
     }
 
@@ -117,13 +122,18 @@ async def _log_item_changes(doc: TodoList, old: list[Item]) -> None:
 # --- Lists -------------------------------------------------------------------
 
 async def find_lists(owner_id: str | None = None, visibility: str | None = None) -> list[dict]:
-    """Lists matching the filters, oldest first. owner_id=None means every owner."""
+    """Lists matching the filters. owner_id=None means every owner.
+
+    One owner's lists come in the order they chose (position). Positions of different owners
+    cannot be compared, so lists of every owner come oldest first.
+    """
     query = {}
     if owner_id is not None:
         query["ownerId"] = owner_id
     if visibility is not None:
         query["visibility"] = visibility
-    found = await TodoList.find(query).sort("+createdAt", "+_id").to_list()
+    order = ["+createdAt", "+_id"] if owner_id is None else ["+position", "+createdAt", "+_id"]
+    found = await TodoList.find(query).sort(*order).to_list()
     return [_to_api(doc) for doc in found]
 
 
@@ -133,10 +143,12 @@ async def get_list(list_id: str) -> dict | None:
 
 
 async def create_list(owner_id: str, fields: dict) -> dict:
-    """Save a new list. `fields` holds title, description, visibility and items."""
+    """Save a new list after the owner's other lists. `fields` comes from check_list_body."""
     now = utcnow()
+    last = await TodoList.find({"ownerId": owner_id}).sort("-position").first_or_none()
     doc = TodoList(id=await next_list_id(), ownerId=owner_id, title=fields["title"],
                    description=fields["description"], visibility=fields["visibility"],
+                   groupId=fields["groupId"], position=0 if last is None else last.position + 1,
                    items=await _build_items(fields["items"], old=[]),
                    createdAt=now, updatedAt=now)
     await doc.insert()
@@ -151,11 +163,64 @@ async def replace_list(list_id: str, fields: dict) -> dict:
     doc.title = fields["title"]
     doc.description = fields["description"]
     doc.visibility = fields["visibility"]
+    doc.groupId = None if fields["groupId"] is None else PydanticObjectId(fields["groupId"])
     doc.items = await _build_items(fields["items"], old=old_items)
     doc.updatedAt = utcnow()
     await doc.save()
     await _log_item_changes(doc, old=old_items)
     return _to_api(doc)
+
+
+async def list_ids_of(owner_id: str) -> list[str]:
+    """The IDs of every list this user owns."""
+    return [doc.id for doc in await TodoList.find({"ownerId": owner_id}).to_list()]
+
+
+async def reorder_lists(owner_id: str, list_ids: list[str]) -> list[dict]:
+    """Save the owner's dashboard order and return their lists in it. updatedAt stays the same."""
+    # One update per list: mongomock's bulk_write does not work with our pymongo version.
+    for position, list_id in enumerate(list_ids):
+        await TodoList.get_motor_collection().update_one(
+            {"_id": list_id, "ownerId": owner_id}, {"$set": {"position": position}})
+    return await find_lists(owner_id=owner_id)
+
+
+async def reorder_items(list_id: str, item_ids: list[str]) -> dict:
+    """Save the order of a list's items. An item missing from item_ids goes to the end."""
+    doc = await TodoList.get(list_id)
+    rank = {item_id: position for position, item_id in enumerate(item_ids)}
+    doc.items.sort(key=lambda item: rank.get(item.id, len(rank)))
+    for position, item in enumerate(doc.items):
+        item.position = position
+    doc.updatedAt = utcnow()
+    await doc.save()
+    return _to_api(doc)
+
+
+async def reset_daily_items(missed_day: date, missed_at: datetime) -> None:
+    """Record missed_day on every daily item that is not done, then set the done ones back to not done.
+
+    Each missed item also gets a task_missed event for the list's owner, dated missed_at.
+    updatedAt stays the same: nobody edited the list. Every item is changed with its own atomic
+    update that checks its state again, so the job never overwrites a user's edit.
+    """
+    lists = TodoList.get_motor_collection()
+    day = missed_day.isoformat()
+
+    def matching(doc: TodoList, item: Item, **state) -> dict:
+        return {"_id": doc.id, "items": {"$elemMatch": {"id": item.id, "repeatDaily": True, **state}}}
+
+    for doc in await TodoList.find({"items.repeatDaily": True}).to_list():
+        for item in doc.items:
+            if not item.repeatDaily:
+                continue
+            if item.done:
+                await lists.update_one(matching(doc, item, done=True), {"$set": {"items.$.done": False}})
+                continue
+            result = await lists.update_one(matching(doc, item, done=False, missedOn={"$ne": day}),
+                                            {"$push": {"items.$.missedOn": day}})
+            if result.modified_count:  # 0 when this day is already recorded
+                await log_activity(doc.ownerId, "task_missed", doc.id, item.id, createdAt=missed_at)
 
 
 async def delete_list(list_id: str) -> None:
@@ -172,6 +237,20 @@ async def count_public(owner_id: str, exclude_id: str | None = None) -> int:
 
 async def count_lists() -> int:
     return await TodoList.count()
+
+
+# --- Follows and groups ------------------------------------------------------
+
+async def is_accepted_follower(follower_id: str, following_id: str) -> bool:
+    """Does follower_id follow following_id? A pending request does not count."""
+    return await Follow.find_one({"followerId": follower_id, "followingId": following_id,
+                                  "status": "accepted"}) is not None
+
+
+async def is_group_member(user_id: str, group_id: str) -> bool:
+    """Does this user lead or belong to the group? False when the group does not exist."""
+    group = await Group.get(PydanticObjectId(group_id))
+    return group is not None and (group.leaderId == user_id or user_id in group.memberIds)
 
 
 # --- Users -------------------------------------------------------------------
