@@ -1,0 +1,33 @@
+# Needs the MongoDB Controllers for Kubernetes operator (Helm chart mongodb/mongodb-kubernetes)
+# running in this namespace, and the Secret from secret.yaml (see secret.example.yaml).
+apiVersion: mongodbcommunity.mongodb.com/v1
+kind: MongoDBCommunity
+metadata:
+  name: listmates-db
+  namespace: mongodb
+spec:
+  type: ReplicaSet
+  members: 1
+  version: "8.0.28" # the operator needs a full version, not "8.0"
+  security:
+    authentication:
+      modes: ["SCRAM"]
+  users:
+    - name: listmates
+      db: admin # authentication database
+      passwordSecretRef:
+        name: listmates-db-password # key: password
+      roles:
+        - name: readWrite
+          db: listmates
+      scramCredentialsSecretName: listmates-db-scram
+  statefulSet:
+    spec:
+      volumeClaimTemplates:
+        - metadata:
+            name: data-volume # operator's name for the data volume (default 10Gi)
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            resources:
+              requests:
+                storage: 5Gi
