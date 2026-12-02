@@ -52,7 +52,8 @@ def invalid_json() -> ApiError:
 
 def auth_required() -> ApiError:
     return ApiError(401, "AUTH_REQUIRED",
-                    "Sign in first: add the header Authorization: Bearer <token>.",
+                    "Sign in first. (In development you can also add the header "
+                    "Authorization: Bearer <token>.)",
                     headers={"WWW-Authenticate": "Bearer"})
 
 
@@ -62,12 +63,25 @@ def invalid_token() -> ApiError:
                     headers={"WWW-Authenticate": "Bearer"})
 
 
+def invalid_session() -> ApiError:
+    """The login cookie is expired, was changed, or belongs to a deleted account."""
+    return ApiError(401, "INVALID_TOKEN",
+                    "Your sign-in has expired or is not valid. Please sign in again.",
+                    headers={"WWW-Authenticate": "Bearer"})
+
+
 def forbidden(message: str) -> ApiError:
     return ApiError(403, "FORBIDDEN", message)
 
 
 def list_not_found(list_id: str) -> ApiError:
     return ApiError(404, "LIST_NOT_FOUND", f"No list with ID {list_id} was found.")
+
+
+def google_not_configured() -> ApiError:
+    return ApiError(503, "GOOGLE_NOT_CONFIGURED",
+                    "Google sign-in is not set up on this server. Fill in the GOOGLE_* and JWT_SECRET "
+                    "values in backend/.env.")
 
 
 def public_limit_reached() -> ApiError:

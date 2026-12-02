@@ -1,0 +1,39 @@
+// Shapes of the data the API returns (see backend/app/store.py).
+
+export type Visibility = 'personal' | 'network' | 'public' | 'group'
+
+/** The signed-in user's own account, from GET /auth/me. */
+export type CurrentUser = {
+  id: string
+  name: string
+  email: string
+  role: 'user' | 'admin'
+  avatarUrl: string | null
+  bio: string
+  socialLinks: Record<string, string>
+  emailOptOut: boolean
+  googleReconnectNeeded: boolean
+  currentStreak: number
+  longestStreak: number
+  createdAt: string
+}
+
+export type Item = {
+  id: string
+  text: string
+  done: boolean
+  dueDate: string | null // YYYY-MM-DD
+  repeatDaily: boolean
+}
+
+export type TodoList = {
+  id: string
+  ownerId: string
+  title: string
+  description: string
+  visibility: Visibility
+  groupId: string | null
+  items: Item[]
+  createdAt: string
+  updatedAt: string
+}
