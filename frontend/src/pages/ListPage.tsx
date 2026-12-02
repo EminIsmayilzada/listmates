@@ -4,12 +4,16 @@ import { Link, useParams } from 'react-router-dom'
 
 import { TaskList } from '@/components/lists/TaskList'
 import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
+import { VisibilitySelect } from '@/components/lists/VisibilitySelect'
 import { NotesEditor } from '@/components/notes/NotesEditor'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
+import { useListVisibility } from '@/hooks/useListItems'
 import { isApiError } from '@/lib/api'
 import { fetchList, listKey } from '@/lib/lists'
+import type { Visibility } from '@/lib/types'
 
 /** One list: its tasks and notes. Lists of other people open read-only. */
 export function ListPage() {
@@ -61,6 +65,7 @@ export function ListPage() {
           <VisibilityBadge visibility={data.visibility} className="mt-1.5" />
         </div>
         {data.description && <p className="text-muted-foreground">{data.description}</p>}
+        {editable && <VisibilityField listId={data.id} visibility={data.visibility} />}
         {!editable && (
           <p className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-sm text-muted-foreground">
             <EyeIcon className="size-4" />
@@ -84,6 +89,17 @@ export function ListPage() {
         )}
       </section>
     </article>
+  )
+}
+
+/** The owner's "Who can see this list" selector. A 5th Public list shows the server's 409 message. */
+function VisibilityField({ listId, visibility }: { listId: string; visibility: Visibility }) {
+  const { setVisibility, error } = useListVisibility(listId)
+  return (
+    <div className="max-w-sm space-y-1.5 pt-1">
+      <Label htmlFor="list-visibility">Who can see this list</Label>
+      <VisibilitySelect id="list-visibility" value={visibility} onChange={setVisibility} error={error?.message} />
+    </div>
   )
 }
 

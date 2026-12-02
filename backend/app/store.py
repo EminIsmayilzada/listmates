@@ -14,7 +14,8 @@ from app.models.activity import ActivityType
 from app.models.base import utcnow
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")
+# missedOn is read-only: only the nightly job (app/scheduler.py) adds days to it.
+API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "missedOn")
 
 
 # --- Seed data ---------------------------------------------------------------
@@ -58,7 +59,7 @@ def _format_time(moment: datetime) -> str:
 
 
 def _to_api(doc: TodoList) -> dict:
-    """The list as the API shows it. Internal fields (position, missedOn, ...) stay hidden."""
+    """The list as the API shows it. Internal fields (position, assignees, ...) stay hidden."""
     return {
         "id": doc.id, "ownerId": doc.ownerId, "title": doc.title,
         "description": doc.description, "visibility": doc.visibility,

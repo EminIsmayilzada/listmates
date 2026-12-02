@@ -24,6 +24,8 @@ export type Item = {
   done: boolean
   dueDate: string | null // YYYY-MM-DD
   repeatDaily: boolean
+  /** Days (YYYY-MM-DD, Baku time) a daily task was not done. Read-only: set by the nightly job. */
+  missedOn: string[]
 }
 
 export type TodoList = {

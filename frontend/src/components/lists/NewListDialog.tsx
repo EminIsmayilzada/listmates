@@ -16,17 +16,14 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { isApiError } from '@/lib/api'
 import { fieldError } from '@/lib/errors'
-import { createList, MY_LISTS_KEY, VISIBILITY_LABELS } from '@/lib/lists'
+import { createList, MY_LISTS_KEY } from '@/lib/lists'
 import type { TodoList, Visibility } from '@/lib/types'
 
 import { FieldError } from './FieldError'
-
-// "Group" is added with the full "Who can see this list" selector on the list page.
-const CHOICES: Visibility[] = ['personal', 'network', 'public']
+import { VisibilitySelect } from './VisibilitySelect'
 
 export function NewListDialog() {
   const [open, setOpen] = useState(false)
@@ -111,19 +108,15 @@ export function NewListDialog() {
 
           <div className="space-y-2">
             <Label htmlFor="new-list-visibility">Who can see this list</Label>
-            <Select value={visibility} onValueChange={(value) => setVisibility(value as Visibility)}>
-              <SelectTrigger id="new-list-visibility" className="w-full" aria-invalid={limitReached}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CHOICES.map((choice) => (
-                  <SelectItem key={choice} value={choice}>
-                    {VISIBILITY_LABELS[choice]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {limitReached && <FieldError message={create.error!.message} />}
+            <VisibilitySelect
+              id="new-list-visibility"
+              value={visibility}
+              onChange={(next) => {
+                setVisibility(next)
+                if (limitReached) create.reset() // the red message goes when you pick something else
+              }}
+              error={limitReached ? create.error?.message : undefined}
+            />
           </div>
 
           {otherError && <FieldError message={otherError} />}

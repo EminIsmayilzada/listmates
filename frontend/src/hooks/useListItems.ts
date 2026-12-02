@@ -1,39 +1,41 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
-import { listKey, MY_LISTS_KEY, saveItems } from '@/lib/lists'
-import type { Item, TodoList } from '@/lib/types'
+import { isApiError } from '@/lib/api'
+import { listKey, MY_LISTS_KEY, saveList } from '@/lib/lists'
+import type { Item, TodoList, Visibility } from '@/lib/types'
 
+type Change = (list: TodoList) => TodoList
 type Saved = { saved: TodoList; sentIds: string[] }
 
 /**
- * Change a list's tasks: add, edit, check off, delete, reorder.
+ * Save changes to one list (its tasks, its visibility). Each change shows at once (optimistic),
+ * then saves.
  *
- * Each change shows at once (optimistic), then saves. Saves of one list run one after another
- * (TanStack Query "scope"), and each sends the whole list as it is on screen when its turn
- * comes, so quick clicks never undo each other.
+ * Saves of one list run one after another (TanStack Query "scope"), and each sends the whole list
+ * as it is on screen when its turn comes, so quick clicks never undo each other.
  *
  * A new task has a temporary id (tmp_...) until the server answers with its real item_... id.
  * That id is put on screen before the next save starts, so a task is never created twice.
  */
-export function useListItems(listId: string) {
+function useSaveList(listId: string, options: { quietErrorCode?: string } = {}) {
   const queryClient = useQueryClient()
   const key = listKey(listId)
-  const mutationKey = ['list-items', listId]
+  const mutationKey = ['list-save', listId]
 
-  const mutation = useMutation<Saved, Error, (items: Item[]) => Item[]>({
+  return useMutation<Saved, Error, Change>({
     mutationKey,
-    scope: { id: `list-items-${listId}` },
+    scope: { id: `list-save-${listId}` },
 
     onMutate: async (change) => {
       await queryClient.cancelQueries({ queryKey: key })
-      queryClient.setQueryData<TodoList>(key, (list) => list && { ...list, items: change(list.items) })
+      queryClient.setQueryData<TodoList>(key, (list) => list && change(list))
     },
 
     mutationFn: async () => {
       const list = queryClient.getQueryData<TodoList>(key)
       if (!list) throw new Error('The list is not loaded.')
-      return { saved: await saveItems(list, list.items), sentIds: list.items.map((item) => item.id) }
+      return { saved: await saveList(list), sentIds: list.items.map((item) => item.id) }
     },
 
     onSuccess: ({ saved, sentIds }) => {
@@ -46,25 +48,30 @@ export function useListItems(listId: string) {
           list && { ...list, items: list.items.map((item) => ({ ...item, id: realId.get(item.id) ?? item.id })) },
         )
       }
-      void queryClient.invalidateQueries({ queryKey: MY_LISTS_KEY }) // task counts on My lists
+      void queryClient.invalidateQueries({ queryKey: MY_LISTS_KEY }) // task counts and badges on My lists
     },
 
     onError: (error) => {
-      toast.error(`Couldn't save your tasks: ${error.message}`)
+      const quiet = options.quietErrorCode !== undefined && isApiError(error, options.quietErrorCode)
+      if (!quiet) toast.error(`Couldn't save: ${error.message}`)
       void queryClient.invalidateQueries({ queryKey: key }) // show what the server has
     },
   })
+}
 
-  const change = (fn: (items: Item[]) => Item[]) => mutation.mutate(fn)
+/** Add, edit, check off, delete and reorder a list's tasks. */
+export function useListItems(listId: string) {
+  const mutation = useSaveList(listId)
+  const change = (fn: (items: Item[]) => Item[]) => mutation.mutate((list) => ({ ...list, items: fn(list.items) }))
 
   return {
-    isSaving: useIsMutating({ mutationKey }) > 0,
+    isSaving: useIsMutating({ mutationKey: ['list-save', listId] }) > 0,
     addItem: (text: string) =>
       change((items) => [
         ...items,
-        { id: `tmp_${crypto.randomUUID()}`, text, done: false, dueDate: null, repeatDaily: false },
+        { id: `tmp_${crypto.randomUUID()}`, text, done: false, dueDate: null, repeatDaily: false, missedOn: [] },
       ]),
-    editItem: (id: string, changes: Partial<Omit<Item, 'id'>>) =>
+    editItem: (id: string, changes: Partial<Omit<Item, 'id' | 'missedOn'>>) =>
       change((items) => items.map((item) => (item.id === id ? { ...item, ...changes } : item))),
     deleteItem: (id: string) => change((items) => items.filter((item) => item.id !== id)),
     moveItem: (fromId: string, toId: string) =>
@@ -76,5 +83,15 @@ export function useListItems(listId: string) {
         next.splice(to, 0, ...next.splice(from, 1))
         return next
       }),
+  }
+}
+
+/** Change who can see a list. A 5th Public list comes back as `error` (shown under the selector). */
+export function useListVisibility(listId: string) {
+  const mutation = useSaveList(listId, { quietErrorCode: 'PUBLIC_LIST_LIMIT_REACHED' })
+  return {
+    setVisibility: (visibility: Visibility) => mutation.mutate((list) => ({ ...list, visibility })),
+    error: isApiError(mutation.error, 'PUBLIC_LIST_LIMIT_REACHED') ? mutation.error : null,
+    reset: mutation.reset,
   }
 }

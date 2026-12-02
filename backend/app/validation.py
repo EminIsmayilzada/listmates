@@ -103,6 +103,9 @@ def check_notes_body(body: dict) -> list[dict]:
         raise validation_error(details)
     return notes
 ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py
+# Fields the API shows but clients cannot change. They may be sent back (e.g. an item copied
+# from a GET) and are ignored; the server keeps its own value.
+READ_ONLY_ITEM_FIELDS = ("missedOn",)
 MAX_ITEMS = 50
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
@@ -141,7 +144,7 @@ def _check_item(item, prefix: str, details: list) -> dict | None:
     if type(repeat_daily) is not bool:
         details.append({"field": f"{prefix}.repeatDaily", "message": "repeatDaily must be true or false."})
     for field in item:
-        if field not in ITEM_FIELDS:
+        if field not in ITEM_FIELDS and field not in READ_ONLY_ITEM_FIELDS:
             details.append({"field": f"{prefix}.{field}", "message": "Unknown field."})
 
     if len(details) > problems_before:
