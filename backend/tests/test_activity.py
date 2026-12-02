@@ -77,7 +77,7 @@ def test_admin_edit_logs_for_the_owner(client):
 def test_failed_request_logs_nothing(client):
     body = {"title": "", "visibility": "personal", "items": [{"text": "New"}]}
     assert client.put("/api/v1/lists/list_103", json=body, headers=auth("a")).status_code == 400
-    assert client.put("/api/v1/lists/list_201", json=body, headers=auth("a")).status_code == 404  # not hers
+    assert client.put("/api/v1/lists/list_201", json=body, headers=auth("a")).status_code == 403  # not hers
     assert events(client) == []
 
 

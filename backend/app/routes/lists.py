@@ -3,9 +3,9 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app import store
 from app.auth import get_current_user
-from app.envelope import public_limit_reached, success
-from app.permissions import get_accessible_list, owner_filter_for
-from app.validation import check_list_body, check_list_id, check_list_query, parse_json_object
+from app.envelope import public_limit_reached, success, validation_error
+from app.permissions import get_editable_list, get_owned_list, get_viewable_list, owner_filter_for
+from app.validation import check_list_body, check_list_id, check_list_query, check_order_body, parse_json_object
 
 router = APIRouter(prefix="/api/v1/lists", tags=["lists"])
 
@@ -20,7 +20,9 @@ LIST_BODY_DOCS = {
             "schema": {"type": "object", "properties": {
                 "title": {"type": "string", "minLength": 3, "maxLength": 60},
                 "description": {"type": "string", "maxLength": 300},
-                "visibility": {"type": "string", "enum": ["personal", "network", "public"]},
+                "visibility": {"type": "string", "enum": ["personal", "network", "public", "group"]},
+                "groupId": {"type": "string", "pattern": "^[0-9a-f]{24}$", "nullable": True,
+                            "description": "Required when visibility is group: a group the owner belongs to."},
                 "items": {"type": "array", "maxItems": 50, "items": {"type": "object", "properties": {
                     "id": {"type": "string", "pattern": "^item_[0-9]+$",
                            "description": "Send it back to keep the item's ID; leave it out for a new item."},
@@ -36,12 +38,30 @@ LIST_BODY_DOCS = {
 }
 
 
+def order_body_docs(field: str, example: list[str]) -> dict:
+    """Swagger description of the body of the two order endpoints."""
+    return {"requestBody": {"required": True, "content": {"application/json": {
+        "schema": {"type": "object", "required": [field], "additionalProperties": False, "properties": {
+            field: {"type": "array", "uniqueItems": True, "items": {"type": "string"}}}},
+        "example": {field: example}}}}}
+
+
+async def check_group(owner_id: str, fields: dict) -> None:
+    """A group list must be in a group its owner leads or belongs to.
+
+    A group that does not exist gets the same answer as one the owner is not in.
+    """
+    if fields["visibility"] == "group" and not await store.is_group_member(owner_id, fields["groupId"]):
+        raise validation_error([{"field": "groupId",
+                                 "message": "groupId must be a group the list's owner belongs to."}])
+
+
 @router.get("", summary="List your lists (all lists for admin)")
 async def list_lists(
     user: dict = Depends(get_current_user),
     page: str | None = Query(None, description="Page number, 1 or more. Default 1."),
     per_page: str | None = Query(None, alias="perPage", description="Lists per page, 1-50. Default 10."),
-    visibility: str | None = Query(None, description="personal, network or public"),
+    visibility: str | None = Query(None, description="personal, network, public or group"),
     owner_id: str | None = Query(None, alias="ownerId", description="Admin only: show this user's lists"),
 ):
     page_number, per_page_number, visibility = check_list_query(page, per_page, visibility)
@@ -53,15 +73,16 @@ async def list_lists(
                    meta={"total": len(found), "page": page_number, "perPage": per_page_number})
 
 
-@router.get("/{list_id}", summary="Get one list")
+@router.get("/{list_id}", summary="Get a list you can see")
 async def get_one_list(list_id: str, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    return success(await get_accessible_list(user, list_id), "List found.")
+    return success(await get_viewable_list(user, list_id), "List found.")
 
 
 @router.post("", status_code=201, summary="Create a list", openapi_extra=LIST_BODY_DOCS)
 async def create_list(request: Request, user: dict = Depends(get_current_user)):
     fields = check_list_body(parse_json_object(await request.body()), replacing=False)
+    await check_group(user["id"], fields)
     if fields["visibility"] == "public" and await store.count_public(user["id"]) >= PUBLIC_LIST_LIMIT:
         raise public_limit_reached()
     new_list = await store.create_list(user["id"], fields)
@@ -69,11 +90,31 @@ async def create_list(request: Request, user: dict = Depends(get_current_user)):
                    headers={"Location": f"/api/v1/lists/{new_list['id']}"})
 
 
-@router.put("/{list_id}", summary="Replace a list", openapi_extra=LIST_BODY_DOCS)
+# Must stay above PUT /{list_id}, or "order" would be taken as a list ID.
+@router.put("/order", summary="Reorder your lists",
+            openapi_extra=order_body_docs("listIds", ["list_103", "list_101", "list_102"]))
+async def reorder_lists(request: Request, user: dict = Depends(get_current_user)):
+    body = parse_json_object(await request.body())
+    list_ids = check_order_body(body, "listIds", await store.list_ids_of(user["id"]))
+    return success(await store.reorder_lists(user["id"], list_ids), "List order saved.")
+
+
+@router.put("/{list_id}/items/order", summary="Reorder a list's items (owner only)",
+            openapi_extra=order_body_docs("itemIds", ["item_7", "item_6"]))
+async def reorder_items(list_id: str, request: Request, user: dict = Depends(get_current_user)):
+    check_list_id(list_id)
+    existing = await get_owned_list(user, list_id)
+    body = parse_json_object(await request.body())
+    item_ids = check_order_body(body, "itemIds", [item["id"] for item in existing["items"]])
+    return success(await store.reorder_items(list_id, item_ids), "Item order saved.")
+
+
+@router.put("/{list_id}", summary="Replace a list (owner or admin)", openapi_extra=LIST_BODY_DOCS)
 async def replace_list(list_id: str, request: Request, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    existing = await get_accessible_list(user, list_id)
+    existing = await get_editable_list(user, list_id)
     fields = check_list_body(parse_json_object(await request.body()), replacing=True)
+    await check_group(existing["ownerId"], fields)
     # A list that is already Public does not count against its own limit.
     if (fields["visibility"] == "public"
             and await store.count_public(existing["ownerId"], exclude_id=list_id) >= PUBLIC_LIST_LIMIT):
@@ -81,9 +122,9 @@ async def replace_list(list_id: str, request: Request, user: dict = Depends(get_
     return success(await store.replace_list(list_id, fields), "List updated successfully.")
 
 
-@router.delete("/{list_id}", summary="Delete a list")
+@router.delete("/{list_id}", summary="Delete a list (owner or admin)")
 async def delete_list(list_id: str, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    await get_accessible_list(user, list_id)
+    await get_editable_list(user, list_id)
     await store.delete_list(list_id)
     return success(None, f"List {list_id} was deleted.")
