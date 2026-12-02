@@ -1,14 +1,23 @@
 # ListMates frontend
 
-React + TypeScript (Vite), Tailwind CSS, shadcn/ui, TanStack Query, React Router and the BlockNote editor.
+React + TypeScript (Vite), Tailwind CSS, shadcn/ui, TanStack Query and React Router.
+The BlockNote editor is added with the list page.
 
-This folder is created in the "Set up the frontend app" issue:
+## Run it
 
 ```bash
-npm create vite@latest . -- --template react-ts
 npm install
-npm install react-router-dom @tanstack/react-query @blocknote/core @blocknote/react @blocknote/mantine
-npx shadcn@latest init
+npm run dev
 ```
 
-During development, `vite.config.ts` proxies `/api` to `http://localhost:8000`, so the login cookie works without CORS problems.
+Open http://localhost:5173 (use `localhost`, not `127.0.0.1`, or the login cookie won't reach the app).
+Start the backend first (`uvicorn app.main:app --reload` in `backend/`): during development
+`vite.config.ts` proxies `/api` and `/health` to `http://localhost:8000`, so the cookie works without CORS.
+
+## Other commands
+
+- `npm run build`: type-check and build to `dist/` (CI runs this with `npm ci`).
+- `npm run lint`: run oxlint.
+- `npx shadcn@latest add <component>`: add a shadcn/ui component to `src/components/ui/`.
+
+Import from `src/` with the `@/` alias, for example `import { Button } from '@/components/ui/button'`.
