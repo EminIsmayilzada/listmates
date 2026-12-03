@@ -107,6 +107,16 @@ async def log_activity(user_id: str, type: ActivityType, list_id: str | None = N
     await ActivityEvent(userId=user_id, type=type, listId=list_id, itemId=item_id, **extra).insert()
 
 
+async def find_activity(user_id: str, start: datetime, end: datetime) -> list[dict]:
+    """This user's activity events with start <= createdAt < end, oldest first, as plain dicts
+    with type, createdAt (UTC), itemId and data. Used by app/report_stats.py."""
+    cursor = ActivityEvent.get_motor_collection().find(
+        {"userId": user_id, "createdAt": {"$gte": start, "$lt": end}},
+        {"_id": 0, "type": 1, "createdAt": 1, "itemId": 1, "data": 1},
+    ).sort([("createdAt", 1), ("_id", 1)])
+    return await cursor.to_list(length=None)
+
+
 async def _log_item_changes(doc: TodoList, old: list[Item]) -> None:
     """task_created for each new item, task_completed for each kept item that went from not done to done.
 
