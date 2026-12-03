@@ -109,10 +109,11 @@ def service_unavailable() -> ApiError:
                     [{"field": "db", "message": "down"}])
 
 
-def game_already_finished() -> ApiError:
-    """POST /games/word/guess after today's game was solved or ran out of guesses."""
+def game_already_finished(game: str = "word") -> ApiError:
+    """A move in today's game after it was solved (or, for the word game, ran out of guesses).
+    `game` names it in the message: "word" or "Sudoku"."""
     return ApiError(409, "GAME_ALREADY_FINISHED",
-                    "You've already finished today's word. Come back tomorrow for a new one.")
+                    f"You've already finished today's {game}. Come back tomorrow for a new one.")
 
 
 def already_played(name: str) -> ApiError:

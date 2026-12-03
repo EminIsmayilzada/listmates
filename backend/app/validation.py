@@ -58,6 +58,23 @@ def check_guess_body(body: dict) -> str:
     return guess
 
 
+GRID_MESSAGE = "grid must be 81 whole numbers from 0 to 9 (0 = empty), row by row."
+
+
+def check_sudoku_body(body: dict) -> list[int]:
+    """The body of POST /games/sudoku/check: exactly {"grid": [81 ints 0-9]}. Returns the grid.
+    (Whether the given numbers were kept is checked by the route, which knows the puzzle.)"""
+    details = [{"field": name, "message": "Unknown field."} for name in body if name != "grid"]
+    grid = body.get("grid")
+    # type() rather than isinstance: true and false are ints in Python, but not Sudoku numbers.
+    if not (isinstance(grid, list) and len(grid) == 81
+            and all(type(value) is int and 0 <= value <= 9 for value in grid)):
+        details.append({"field": "grid", "message": GRID_MESSAGE})
+    if details:
+        raise validation_error(details)
+    return grid
+
+
 def _whole_number(value: str | None, default: int) -> int | None:
     if value is None:
         return default

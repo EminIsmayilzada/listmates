@@ -97,6 +97,26 @@ export type WordGame = {
   streak: { current: number; longest: number }
 }
 
+/** GET /games/sudoku/today. The solution never leaves the server; score is null until solved. */
+export type SudokuGame = {
+  date: string // YYYY-MM-DD, Baku time
+  /** 81 numbers, row by row, 0 = empty. The non-zero ones are the givens. */
+  puzzle: number[]
+  finished: boolean
+  solved: boolean
+  checks: number
+  score: number | null
+  streak: { current: number; longest: number }
+}
+
+/** POST /games/sudoku/check */
+export type SudokuCheck = {
+  /** Indexes (0-80) of filled cells that are wrong. Empty cells are never wrong. */
+  wrongCells: number[]
+  solved: boolean
+  checks: number
+}
+
 /** GET /games/word/leaderboard: you and the people you follow. Never anyone's guesses. */
 export type LeaderboardRow = {
   userId: string

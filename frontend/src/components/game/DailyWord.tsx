@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FlameIcon, PartyPopperIcon, TrophyIcon } from 'lucide-react'
+import { PartyPopperIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -11,6 +11,7 @@ import { fetchWordToday, LEADERBOARD_KEY, sendGuess, WORD_TODAY_KEY } from '@/li
 import type { WordGame } from '@/lib/types'
 
 import { Leaderboard } from './Leaderboard'
+import { StreakBadges } from './StreakBadges'
 import { TodayTasks } from './TodayTasks'
 import { WordGrid } from './WordGrid'
 import { WordKeyboard } from './WordKeyboard'
@@ -107,7 +108,7 @@ export function DailyWord() {
   const today = game.data
   return (
     <div className="space-y-5">
-      <Streaks streak={today.streak} />
+      <StreakBadges streak={today.streak} />
 
       <p role="status" aria-live="polite" className="min-h-6 text-center text-sm font-medium text-ink">
         {notice}
@@ -132,27 +133,6 @@ export function DailyWord() {
       ) : (
         <WordKeyboard guesses={today.guesses} disabled={sending} onKey={handleKey} />
       )}
-    </div>
-  )
-}
-
-function Streaks({ streak }: { streak: WordGame['streak'] }) {
-  return (
-    <div className="flex justify-center gap-3">
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-        <FlameIcon className="size-5 text-amber-500" aria-hidden="true" />
-        <span className="text-sm">
-          <span className="font-semibold text-ink">{streak.current}</span>{' '}
-          <span className="text-muted-foreground">current streak</span>
-        </span>
-      </div>
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-        <TrophyIcon className="size-5 text-teal" aria-hidden="true" />
-        <span className="text-sm">
-          <span className="font-semibold text-ink">{streak.longest}</span>{' '}
-          <span className="text-muted-foreground">longest</span>
-        </span>
-      </div>
     </div>
   )
 }

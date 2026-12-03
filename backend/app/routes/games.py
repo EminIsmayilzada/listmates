@@ -1,7 +1,8 @@
-"""The daily games (issues #17-#19). For now the Daily Word: guess today's 5-letter word in 6 tries,
-see how the people you follow did, and remind those who haven't played.
+"""The daily games (issues #17-#19, #21): the Daily Word (guess today's 5-letter word in 6 tries,
+see how the people you follow did, remind those who haven't played) and the daily Sudoku.
 
-The answer is never sent until the player's game is over, and nobody sees another player's guesses.
+The word's answer is never sent until the player's game is over, the Sudoku's solution never,
+and nobody sees another player's guesses.
 """
 from datetime import date, datetime, timezone
 
@@ -10,12 +11,12 @@ from fastapi import APIRouter, Depends, Request
 from app import dates, store
 from app.auth import get_current_user
 from app.envelope import (already_played, game_already_finished, reminder_already_sent, success,
-                          user_not_found)
-from app.games import streaks, words
+                          user_not_found, validation_error)
+from app.games import streaks, sudoku, words
 from app.models import Puzzle, PuzzleResult
 from app.models.base import utcnow
 from app.notify import notify
-from app.validation import check_guess_body, parse_json_object
+from app.validation import check_guess_body, check_sudoku_body, parse_json_object
 
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
 
@@ -193,3 +194,89 @@ async def remind(user_id: str, user: dict = Depends(get_current_user)):
     await notify(user_id, "game_reminder", actor_id=user["id"],
                  text=f"{user['name']} reminded you to play today's Daily Word.")
     return success({"userId": user_id, "name": name}, f"Reminder sent to {name}.", status_code=201)
+
+
+# --- Daily Sudoku (issue #21) -------------------------------------------------------
+
+# We read the body ourselves (after the sign-in check), so this only tells Swagger at /docs
+# what a body looks like.
+SUDOKU_BODY_DOCS = {"requestBody": {"required": True, "content": {"application/json": {
+    "schema": {"type": "object", "required": ["grid"], "additionalProperties": False, "properties": {
+        "grid": {"type": "array", "minItems": 81, "maxItems": 81,
+                 "items": {"type": "integer", "minimum": 0, "maximum": 9},
+                 "description": "The whole board, row by row, 0 for an empty cell. The given numbers "
+                                "must be kept."}}},
+    "example": {"grid": [int(digit) for digit in sudoku.PUZZLES[0]["puzzle"]]},
+}}}}
+
+
+async def todays_sudoku_puzzle() -> Puzzle:
+    """Today's Sudoku (Baku day), made on first use with the solution stored alongside."""
+    today = dates.today_in_baku()
+    chosen = sudoku.daily_sudoku(today)
+    return await store.get_or_create_puzzle(today.isoformat(), "sudoku", data={"puzzle": chosen["puzzle"]},
+                                            solution={"solution": chosen["solution"]})
+
+
+def sudoku_state(puzzle: Puzzle, result: PuzzleResult, streak: dict) -> dict:
+    """What GET /sudoku/today returns. Never the solution; score stays null until solved."""
+    return {
+        "date": puzzle.date,
+        "puzzle": sudoku.to_grid(puzzle.data["puzzle"]),
+        "finished": result.finished,
+        "solved": result.solved,
+        "checks": result.checks,
+        "score": result.score if result.finished else None,
+        "streak": streak,
+    }
+
+
+@router.get("/sudoku/today", summary="Today's Sudoku: the givens, your checks and your streak")
+async def sudoku_today(user: dict = Depends(get_current_user)):
+    puzzle = await todays_sudoku_puzzle()
+    # Opening the puzzle starts the clock (made once: later calls return the same result).
+    result = await store.start_puzzle_result(puzzle, user["id"])
+    streak = streaks.shown_streak(await store.get_streak(user["id"]), date.fromisoformat(puzzle.date))
+    return success(sudoku_state(puzzle, result, streak), "Today's Sudoku.")
+
+
+@router.post("/sudoku/check", summary="Check your Sudoku board", openapi_extra=SUDOKU_BODY_DOCS)
+async def sudoku_check(request: Request, user: dict = Depends(get_current_user)):
+    grid = check_sudoku_body(parse_json_object(await request.body()))
+    puzzle = await todays_sudoku_puzzle()
+    changed = sudoku.changed_givens(grid, sudoku.to_grid(puzzle.data["puzzle"]))
+    if changed:
+        raise validation_error([{"field": "grid", "message": "The given numbers can't be changed.",
+                                 "cells": changed}])
+    solution = sudoku.to_grid(puzzle.solution["solution"])
+    wrong = sudoku.wrong_cells(grid, solution)
+    solved = grid == solution
+    result = await store.start_puzzle_result(puzzle, user["id"])
+
+    # Same pattern as the word game: if another check lands between our read and our write,
+    # read again and redo. Every retry means a check was counted, so this ends.
+    while True:
+        if result.finished:
+            raise game_already_finished("Sudoku")
+        checks = result.checks + 1
+        finish = None
+        if solved:
+            now = utcnow()
+            finish = {"solved": True, "score": sudoku.sudoku_score(checks),
+                      "durationSeconds": _seconds_between(result.startedAt, now), "finishedAt": now}
+        if await store.add_sudoku_check(result.id, result.checks, finish):
+            break
+        result = await store.get_puzzle_result(puzzle.id, user["id"])
+
+    if finish is not None:
+        # Only the request that solved it gets here, so this happens once per game.
+        await streaks.record_game_day(user["id"], date.fromisoformat(puzzle.date))
+        await store.log_activity(user["id"], "game_played", data={
+            "kind": "sudoku", "solved": True, "score": finish["score"],
+            "durationSeconds": finish["durationSeconds"]})
+        message = f"Solved! You scored {finish['score']} points."
+    elif wrong:
+        message = "1 cell is wrong." if len(wrong) == 1 else f"{len(wrong)} cells are wrong."
+    else:
+        message = "No mistakes so far. Keep going!"
+    return success({"wrongCells": wrong, "solved": solved, "checks": checks}, message)

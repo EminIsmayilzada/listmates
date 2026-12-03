@@ -388,6 +388,22 @@ async def add_word_guess(result_id: PydanticObjectId, guesses_before: int, guess
     return outcome.modified_count == 1
 
 
+async def add_sudoku_check(result_id: PydanticObjectId, checks_before: int, finish: dict | None) -> bool:
+    """Count one more check on an unsolved Sudoku, and finish it if `finish` is given
+    (solved, score, durationSeconds, finishedAt).
+
+    Only applies if the game still has exactly `checks_before` checks and is not finished, so two
+    checks sent at once are both counted and the game is finished only once. Returns False when
+    another request changed the game first; read it again and decide anew.
+    """
+    update: dict = {"$set": {"checks": checks_before + 1}}
+    if finish is not None:
+        update["$set"].update({"finished": True, **finish})
+    outcome = await PuzzleResult.get_motor_collection().update_one(
+        {"_id": result_id, "finished": False, "checks": checks_before}, update)
+    return outcome.modified_count == 1
+
+
 async def get_puzzle_results(puzzle_id: PydanticObjectId, user_ids: list[str]) -> dict[str, PuzzleResult]:
     """These users' results for the puzzle, keyed by user ID. Users who haven't played are missing."""
     found = await PuzzleResult.find({"puzzleId": puzzle_id, "userId": {"$in": user_ids}}).to_list()

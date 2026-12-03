@@ -1,9 +1,8 @@
-import { PuzzleIcon } from 'lucide-react'
-
+import { DailySudoku } from '@/components/game/DailySudoku'
 import { DailyWord } from '@/components/game/DailyWord'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-/** The daily games (issues #17-#19): the Daily Word now, Sudoku later. */
+/** The daily games (issues #17-#19, #21): the Daily Word and the daily Sudoku. */
 export function GamePage() {
   return (
     <section className="mx-auto max-w-2xl space-y-6">
@@ -27,13 +26,7 @@ export function GamePage() {
         </TabsContent>
 
         <TabsContent value="sudoku">
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-            <PuzzleIcon className="size-8 text-teal" aria-hidden="true" />
-            <p className="font-semibold">Coming soon</p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              A daily Sudoku is on its way. Until then, keep your streak going with the Daily Word.
-            </p>
-          </div>
+          <DailySudoku />
         </TabsContent>
       </Tabs>
     </section>

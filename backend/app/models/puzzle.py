@@ -29,6 +29,7 @@ class PuzzleResult(Document):
     kind: PuzzleKind
     date: str
     guesses: list[str] = Field(default_factory=list)  # the word game: the words tried so far, in order
+    checks: int = 0  # Sudoku: how many times "Check" was pressed
     finished: bool = False  # solved, or out of guesses; nothing changes after this
     solved: bool = False
     score: int = 0
