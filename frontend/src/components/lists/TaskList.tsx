@@ -26,7 +26,7 @@ const restrictToVerticalAxis: Modifier = ({ transform }) => ({ ...transform, x: 
 
 /** The list's tasks, with an "Add a task" box at the bottom for the owner. */
 export function TaskList({ list, editable }: { list: TodoList; editable: boolean }) {
-  const { addItem, editItem, deleteItem, moveItem } = useListItems(list.id)
+  const { addItem, insertItemsAfter, editItem, deleteItem, moveItem } = useListItems(list.id)
   const [text, setText] = useState('')
 
   const sensors = useSensors(
@@ -79,10 +79,13 @@ export function TaskList({ list, editable }: { list: TodoList; editable: boolean
               {list.items.map((item) => (
                 <TaskRow
                   key={item.id}
+                  listId={list.id}
                   item={item}
                   editable={editable}
+                  spaceLeft={MAX_ITEMS - list.items.length}
                   onEdit={(changes) => editItem(item.id, changes)}
                   onDelete={() => deleteItem(item.id)}
+                  onAddSteps={(steps) => insertItemsAfter(item.id, steps)}
                 />
               ))}
             </ul>

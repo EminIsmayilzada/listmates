@@ -59,6 +59,11 @@ function useSaveList(listId: string, options: { quietErrorCode?: string } = {}) 
   })
 }
 
+/** A new task: not done, no due date, and a temporary id until the server gives it a real one. */
+function newItem(text: string): Item {
+  return { id: `tmp_${crypto.randomUUID()}`, text, done: false, dueDate: null, repeatDaily: false, missedOn: [] }
+}
+
 /** Add, edit, check off, delete and reorder a list's tasks. */
 export function useListItems(listId: string) {
   const mutation = useSaveList(listId)
@@ -66,11 +71,14 @@ export function useListItems(listId: string) {
 
   return {
     isSaving: useIsMutating({ mutationKey: ['list-save', listId] }) > 0,
-    addItem: (text: string) =>
-      change((items) => [
-        ...items,
-        { id: `tmp_${crypto.randomUUID()}`, text, done: false, dueDate: null, repeatDaily: false, missedOn: [] },
-      ]),
+    addItem: (text: string) => change((items) => [...items, newItem(text)]),
+    /** Add tasks right after `afterId` (at the end if that task is gone), e.g. AI-suggested steps. */
+    insertItemsAfter: (afterId: string, texts: string[]) =>
+      change((items) => {
+        const index = items.findIndex((item) => item.id === afterId)
+        const at = index < 0 ? items.length : index + 1
+        return [...items.slice(0, at), ...texts.map(newItem), ...items.slice(at)]
+      }),
     editItem: (id: string, changes: Partial<Omit<Item, 'id' | 'missedOn'>>) =>
       change((items) => items.map((item) => (item.id === id ? { ...item, ...changes } : item))),
     deleteItem: (id: string) => change((items) => items.filter((item) => item.id !== id)),

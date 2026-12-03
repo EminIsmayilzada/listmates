@@ -24,5 +24,12 @@ class Settings(BaseSettings):
     # Signs the login cookie. Secret: never log it.
     JWT_SECRET: str = ""
 
+    # AI (app/ai.py): an OpenAI-compatible Chat Completions API. Keys are secrets: never log them.
+    AI_PROVIDER: str = "groq"  # groq | gemini (the backup)
+    GROQ_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    AI_MODEL: str = ""  # empty: the provider's default model (see app/ai.py)
+    AI_TIMEOUT_SECONDS: float = 20
+
 
 settings = Settings()

@@ -1,23 +1,29 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVerticalIcon, XIcon } from 'lucide-react'
+import { GripVerticalIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { MAX_ITEM_TEXT } from '@/lib/lists'
+import { MAX_ITEM_TEXT, SERVER_ITEM_ID } from '@/lib/lists'
 import type { Item } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+import { BreakIntoStepsDialog } from './BreakIntoStepsDialog'
 import { TaskBadges } from './TaskBadges'
 import { TaskOptions } from './TaskOptions'
 
 type Props = {
+  listId: string
   item: Item
   editable: boolean
+  /** How many more tasks the list can take, for "Break into steps". */
+  spaceLeft: number
   onEdit: (changes: Partial<Omit<Item, 'id' | 'missedOn'>>) => void
   onDelete: () => void
+  /** Add the accepted AI steps as new tasks right after this one. */
+  onAddSteps: (steps: string[]) => void
 }
 
 // Buttons that appear when you point at the task (always shown on phones, which can't hover).
@@ -25,10 +31,13 @@ const HOVER_ONLY = 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 
 
 /**
  * One task. The owner can check it off, click the text to edit it, set a due date or
- * "Repeat daily", delete it, or drag it.
+ * "Repeat daily", ask the AI to break it into steps, delete it, or drag it.
  */
-export function TaskRow({ item, editable, onEdit, onDelete }: Props) {
+export function TaskRow({ listId, item, editable, spaceLeft, onEdit, onDelete, onAddSteps }: Props) {
   const [editing, setEditing] = useState(false)
+  const [stepsOpen, setStepsOpen] = useState(false)
+  // The server only knows saved tasks; a new one has a temporary tmp_... id until its save finishes.
+  const canBreakIntoSteps = editable && SERVER_ITEM_ID.test(item.id)
   const [draft, setDraft] = useState(item.text)
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: item.id, disabled: !editable })
@@ -110,6 +119,18 @@ export function TaskRow({ item, editable, onEdit, onDelete }: Props) {
 
       {editable && !editing && (
         <div className="mt-1 flex items-center">
+          {canBreakIntoSteps && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setStepsOpen(true)}
+              aria-label={`Break ${item.text} into steps`}
+              title="Break into steps"
+              className={cn('text-muted-foreground', HOVER_ONLY)}
+            >
+              <SparklesIcon />
+            </Button>
+          )}
           <TaskOptions item={item} onEdit={onEdit} className={HOVER_ONLY} />
           <Button
             variant="ghost"
@@ -121,6 +142,17 @@ export function TaskRow({ item, editable, onEdit, onDelete }: Props) {
             <XIcon />
           </Button>
         </div>
+      )}
+
+      {canBreakIntoSteps && (
+        <BreakIntoStepsDialog
+          open={stepsOpen}
+          onOpenChange={setStepsOpen}
+          listId={listId}
+          item={item}
+          spaceLeft={spaceLeft}
+          onAdd={onAddSteps}
+        />
       )}
     </li>
   )

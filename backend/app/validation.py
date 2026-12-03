@@ -21,6 +21,11 @@ def check_list_id(list_id: str) -> None:
         raise validation_error([{"field": "id", "message": "List IDs look like list_101."}])
 
 
+def check_item_id(item_id: str) -> None:
+    if not ITEM_ID_PATTERN.fullmatch(item_id):
+        raise validation_error([{"field": "itemId", "message": "Item IDs look like item_1001."}])
+
+
 def parse_json_object(raw: bytes) -> dict:
     """Turn the raw request body into a dict, or raise INVALID_JSON."""
     try:
