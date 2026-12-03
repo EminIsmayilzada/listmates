@@ -8,7 +8,14 @@ from the models), then inserts:
 
 It refuses to run unless MONGODB_DB starts with "listmates", so it can never wipe another database.
 The events come from a fixed random seed: the same day always gives the same data.
+
+    python -m app.seed --copy-activity-to you@gmail.com
+
+copies user-a's demo activity_events to the existing user with that email (sign in with Google
+once first), so your own account has data for the monthly report. Nothing is emptied or dropped.
+Each run adds another copy, so run it once.
 """
+import argparse
 import asyncio
 import random
 import sys
@@ -35,6 +42,10 @@ PROFILES = {
 
 class SeedRefused(Exception):
     """MONGODB_DB is not a ListMates database."""
+
+
+class CopyFailed(Exception):
+    """--copy-activity-to: no user with that email, or no demo events to copy."""
 
 
 def check_database_name(name: str) -> None:
@@ -131,8 +142,39 @@ async def seed_database(today: date | None = None) -> dict[str, int]:
             "follows": await Follow.count(), "activity_events": await ActivityEvent.count()}
 
 
-async def main() -> None:
+DEMO_USER = "user-a"
+
+
+async def copy_activity(email: str) -> int:
+    """Copy DEMO_USER's activity events to the user with this email. Returns how many were copied.
+
+    The copies get new document IDs; listId and itemId still point at the demo user's lists, which
+    the monthly report does not need. Nothing is deleted.
+    """
+    target = await User.find_one({"email": email})
+    if target is None:
+        raise CopyFailed(f"There is no user with the email {email}. Sign in with Google once first.")
+    events = await ActivityEvent.find({"userId": DEMO_USER}).sort("+createdAt").to_list()
+    if not events:
+        raise CopyFailed(f'{DEMO_USER} has no activity events. Run "python -m app.seed" first.')
+    copies = [ActivityEvent(**event.model_dump(exclude={"id", "revision_id", "userId"}), userId=target.id)
+              for event in events]
+    await ActivityEvent.insert_many(copies)
+    return len(copies)
+
+
+async def main(copy_activity_to: str | None = None) -> None:
     check_database_name(settings.MONGODB_DB)  # before connecting at all
+    if copy_activity_to is not None:
+        await db.init_db()  # no dropping: the user's account and data stay
+        try:
+            copied = await copy_activity(copy_activity_to)
+        finally:
+            db.close_db()
+        print(f'Copied {copied} activity events from {DEMO_USER} to {copy_activity_to} '
+              f'in database "{settings.MONGODB_DB}".')
+        return
+
     await db.init_db(drop_collections=True)  # drop before Beanie creates the indexes
     try:
         counts = await seed_database()
@@ -142,8 +184,19 @@ async def main() -> None:
     print(f'Seeded database "{settings.MONGODB_DB}": {summary}.')
 
 
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m app.seed", description="Fill a ListMates database with demo data.")
+    parser.add_argument("--copy-activity-to", metavar="EMAIL",
+                        help=f"copy {DEMO_USER}'s demo activity events to the existing user with this email "
+                             "(nothing is emptied)")
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
+    arguments = parse_args()
     try:
-        asyncio.run(main())
+        asyncio.run(main(copy_activity_to=arguments.copy_activity_to))
     except SeedRefused as error:
         sys.exit(f"Refusing to seed: {error}")
+    except CopyFailed as error:
+        sys.exit(f"Could not copy: {error}")

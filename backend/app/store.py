@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from beanie import PydanticObjectId
 
 from app.mock_data import USERS, seed_lists
-from app.models import (ActivityEvent, Counter, Follow, Group, Item, TodoList, User,
+from app.models import (ActivityEvent, Counter, Follow, Group, Item, Report, TodoList, User,
                         next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
@@ -22,7 +22,7 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "missedOn")
 
 async def reset() -> None:
     """Empty the collections the tests write to, then load the seed data. Used by the tests."""
-    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group):
+    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -105,6 +105,23 @@ async def log_activity(user_id: str, type: ActivityType, list_id: str | None = N
     `extra` holds the optional actorId and data fields (e.g. who sent a nudge, a game score).
     """
     await ActivityEvent(userId=user_id, type=type, listId=list_id, itemId=item_id, **extra).insert()
+
+
+async def find_activity(user_id: str, start: datetime, end: datetime) -> list[dict]:
+    """This user's activity events with start <= createdAt < end, oldest first, as plain dicts
+    with type, createdAt (UTC), itemId and data. Used by app/report_stats.py."""
+    cursor = ActivityEvent.get_motor_collection().find(
+        {"userId": user_id, "createdAt": {"$gte": start, "$lt": end}},
+        {"_id": 0, "type": 1, "createdAt": 1, "itemId": 1, "data": 1},
+    ).sort([("createdAt", 1), ("_id", 1)])
+    return await cursor.to_list(length=None)
+
+
+async def users_with_activity(start: datetime, end: datetime) -> list[str]:
+    """IDs of the users with at least one activity event with start <= createdAt < end, sorted."""
+    ids = await ActivityEvent.get_motor_collection().distinct(
+        "userId", {"createdAt": {"$gte": start, "$lt": end}})
+    return sorted(ids)
 
 
 async def _log_item_changes(doc: TodoList, old: list[Item]) -> None:
@@ -263,6 +280,46 @@ async def is_group_member(user_id: str, group_id: str) -> bool:
     """Does this user lead or belong to the group? False when the group does not exist."""
     group = await Group.get(PydanticObjectId(group_id))
     return group is not None and (group.leaderId == user_id or user_id in group.memberIds)
+
+
+# --- Monthly reports ---------------------------------------------------------
+
+def report_to_api(doc: Report) -> dict:
+    """A report as GET /reports/{month} shows it. userId is left out: it is always the caller."""
+    return {"month": doc.month, "stats": doc.stats, "ai": doc.ai, "text": doc.text,
+            "createdAt": _format_time(doc.createdAt), "updatedAt": _format_time(doc.updatedAt)}
+
+
+async def report_exists(user_id: str, month: str) -> bool:
+    return await Report.find_one({"userId": user_id, "month": month}) is not None
+
+
+async def get_report(user_id: str, month: str) -> dict | None:
+    """This user's report for the month, or None. Nobody can read another user's report."""
+    doc = await Report.find_one({"userId": user_id, "month": month})
+    return None if doc is None else report_to_api(doc)
+
+
+async def list_reports(user_id: str) -> list[dict]:
+    """A short entry per report of this user, newest month first."""
+    found = await Report.find({"userId": user_id}).sort("-month").to_list()
+    return [{"month": doc.month, "headline": (doc.ai or {}).get("headline"),
+             "createdAt": _format_time(doc.createdAt)} for doc in found]
+
+
+async def save_report(user_id: str, month: str, stats: dict, ai: dict | None, text: str) -> Report:
+    """Create the user's report for the month, or replace its stats, ai and text.
+
+    One atomic upsert (userId + month is a unique index), so two quick "Generate now" clicks never
+    make two reports. createdAt is set only the first time; updatedAt every time.
+    """
+    now = utcnow()
+    await Report.get_motor_collection().update_one(
+        {"userId": user_id, "month": month},
+        {"$set": {"stats": stats, "ai": ai, "text": text, "updatedAt": now},
+         "$setOnInsert": {"createdAt": now}},
+        upsert=True)
+    return await Report.find_one({"userId": user_id, "month": month})
 
 
 # --- Users -------------------------------------------------------------------

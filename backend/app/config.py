@@ -1,9 +1,13 @@
 """App settings, read from environment variables and backend/.env."""
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+# Every "day" and "month" in the app (daily resets, streaks, monthly reports) is a Baku day or month.
+TIMEZONE = ZoneInfo("Asia/Baku")
 
 
 class Settings(BaseSettings):
