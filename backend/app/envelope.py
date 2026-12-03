@@ -82,6 +82,10 @@ def item_not_found(item_id: str) -> ApiError:
     return ApiError(404, "ITEM_NOT_FOUND", f"No task with ID {item_id} was found in this list.")
 
 
+def report_not_found(month: str) -> ApiError:
+    return ApiError(404, "REPORT_NOT_FOUND", f"You have no report for {month}.")
+
+
 def ai_unavailable() -> ApiError:
     """The AI provider failed or gave an unusable answer (app/ai.py raised AiError)."""
     return ApiError(503, "AI_UNAVAILABLE",

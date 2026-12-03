@@ -10,7 +10,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 from app import store
-from app.scheduler import TIMEZONE
+from app.config import TIMEZONE
 
 MONTH_PATTERN = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -35,6 +35,17 @@ def previous_month(month: str) -> str:
 def next_month(month: str) -> str:
     year, number = parse_month(month)
     return f"{year + 1}-01" if number == 12 else f"{year}-{number + 1:02d}"
+
+
+def current_month(now: datetime | None = None) -> str:
+    """The month it is now in Baku, e.g. "2026-12"."""
+    now = datetime.now(TIMEZONE) if now is None else _baku_time(now)
+    return f"{now.year}-{now.month:02d}"
+
+
+def last_month(now: datetime | None = None) -> str:
+    """The month before the current Baku month: what the monthly report covers."""
+    return previous_month(current_month(now))
 
 
 def month_bounds(month: str) -> tuple[datetime, datetime]:
