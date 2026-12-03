@@ -79,6 +79,69 @@ export type MonthlyReport = {
   updatedAt: string
 }
 
+/** How one letter of a guess did, decided by the server (backend/app/games/words.py). */
+export type LetterResult = 'correct' | 'present' | 'absent'
+
+export type WordGuess = { word: string; result: LetterResult[] }
+
+/** GET /games/word/today and POST /games/word/guess. `answer` and `score` are null until the game is over. */
+export type WordGame = {
+  date: string // YYYY-MM-DD, Baku time
+  length: number
+  maxGuesses: number
+  guesses: WordGuess[]
+  finished: boolean
+  solved: boolean
+  answer: string | null
+  score: number | null
+  streak: { current: number; longest: number }
+}
+
+/** GET /games/sudoku/today. The solution never leaves the server; score is null until solved. */
+export type SudokuGame = {
+  date: string // YYYY-MM-DD, Baku time
+  /** 81 numbers, row by row, 0 = empty. The non-zero ones are the givens. */
+  puzzle: number[]
+  finished: boolean
+  solved: boolean
+  checks: number
+  score: number | null
+  streak: { current: number; longest: number }
+}
+
+/** POST /games/sudoku/check */
+export type SudokuCheck = {
+  /** Indexes (0-80) of filled cells that are wrong. Empty cells are never wrong. */
+  wrongCells: number[]
+  solved: boolean
+  checks: number
+}
+
+/** GET /games/word/leaderboard: you and the people you follow. Never anyone's guesses. */
+export type LeaderboardRow = {
+  userId: string
+  name: string
+  avatarUrl: string | null
+  played: boolean
+  finished: boolean
+  solved: boolean
+  guessesUsed: number
+  score: number | null
+  currentStreak: number
+  isMe: boolean
+  canRemind: boolean
+}
+
+/** GET /me/tasks/today: undone tasks due today or repeating daily. */
+export type TodayTask = {
+  listId: string
+  listTitle: string
+  itemId: string
+  text: string
+  dueDate: string | null
+  repeatDaily: boolean
+}
+
 export type TodoList = {
   id: string
   ownerId: string

@@ -8,6 +8,7 @@ import re
 from datetime import date
 
 from app.envelope import invalid_json, validation_error
+from app.games import words
 
 VISIBILITIES = ("personal", "network", "public", "group")
 VISIBILITY_MESSAGE = "Visibility must be personal, network, public or group."
@@ -35,6 +36,43 @@ def parse_json_object(raw: bytes) -> dict:
     if not isinstance(body, dict):
         raise invalid_json()
     return body
+
+
+GUESS_LENGTH_MESSAGE = "Guesses are 5 letters."
+GUESS_UNKNOWN_MESSAGE = "Not in the word list."
+GUESS_PATTERN = re.compile(r"[a-z]{5}")
+
+
+def check_guess_body(body: dict) -> str:
+    """The body of POST /games/word/guess: exactly {"guess": "crane"}. Returns the guess,
+    stripped and lowercased."""
+    details = [{"field": name, "message": "Unknown field."} for name in body if name != "guess"]
+    guess = body.get("guess")
+    guess = guess.strip().lower() if isinstance(guess, str) else ""
+    if not GUESS_PATTERN.fullmatch(guess):
+        details.append({"field": "guess", "message": GUESS_LENGTH_MESSAGE})
+    elif not words.is_allowed(guess):
+        details.append({"field": "guess", "message": GUESS_UNKNOWN_MESSAGE})
+    if details:
+        raise validation_error(details)
+    return guess
+
+
+GRID_MESSAGE = "grid must be 81 whole numbers from 0 to 9 (0 = empty), row by row."
+
+
+def check_sudoku_body(body: dict) -> list[int]:
+    """The body of POST /games/sudoku/check: exactly {"grid": [81 ints 0-9]}. Returns the grid.
+    (Whether the given numbers were kept is checked by the route, which knows the puzzle.)"""
+    details = [{"field": name, "message": "Unknown field."} for name in body if name != "grid"]
+    grid = body.get("grid")
+    # type() rather than isinstance: true and false are ints in Python, but not Sudoku numbers.
+    if not (isinstance(grid, list) and len(grid) == 81
+            and all(type(value) is int and 0 <= value <= 9 for value in grid)):
+        details.append({"field": "grid", "message": GRID_MESSAGE})
+    if details:
+        raise validation_error(details)
+    return grid
 
 
 def _whole_number(value: str | None, default: int) -> int | None:
