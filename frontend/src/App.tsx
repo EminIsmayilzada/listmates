@@ -55,14 +55,9 @@ const appPages: RouteObject[] = [
     ),
   },
   {
+    // Loaded only when opened: the chart library (Recharts) is large.
     path: 'report',
-    element: (
-      <PlaceholderPage
-        title="Monthly report"
-        description="Your month in numbers, with an AI summary and tips."
-        issue="#22"
-      />
-    ),
+    lazy: async () => ({ Component: (await import('@/pages/ReportPage')).ReportPage }),
   },
   {
     path: 'profile',

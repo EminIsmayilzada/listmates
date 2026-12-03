@@ -36,6 +36,49 @@ export type StepsSuggestion = {
   steps: string[]
 }
 
+/** One month's numbers, computed by the backend from activity_events (backend/app/report_stats.py). */
+export type MonthStats = {
+  month: string // YYYY-MM, Baku time
+  tasksCreated: number
+  tasksCompleted: number
+  tasksMissed: number
+  /** completed / (completed + missed), 0-100; null when nothing was completed or missed. */
+  completionRate: number | null
+  activeDays: number
+  bestStreak: number
+  bestWeekday: string | null // "Monday" ... "Sunday"
+  bestHour: number | null // 0-23, Baku time
+  nudgesReceived: number
+  nudgedCompletedWithin24h: number
+  gameDaysPlayed: number
+  gamesSolved: number
+}
+
+export type ReportStats = MonthStats & {
+  /** Tasks completed on each weekday, Monday first. */
+  completedByWeekday: number[]
+  /** The same numbers for the month before. */
+  previous: MonthStats
+}
+
+/** The AI part of a report; it only puts the numbers above into words. */
+export type ReportAi = {
+  headline: string
+  observations: string[]
+  comparison: string
+  tips: string[]
+}
+
+/** GET /reports/{month}. `ai` is null when the AI was unavailable while the report was made. */
+export type MonthlyReport = {
+  month: string
+  stats: ReportStats
+  ai: ReportAi | null
+  text: string
+  createdAt: string
+  updatedAt: string
+}
+
 export type TodoList = {
   id: string
   ownerId: string
