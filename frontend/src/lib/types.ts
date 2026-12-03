@@ -28,6 +28,14 @@ export type Item = {
   missedOn: string[]
 }
 
+/** POST /lists/{id}/items/{itemId}/break-into-steps: AI suggestions. Nothing is saved until the owner adds them. */
+export type StepsSuggestion = {
+  listId: string
+  itemId: string
+  task: string
+  steps: string[]
+}
+
 export type TodoList = {
   id: string
   ownerId: string
