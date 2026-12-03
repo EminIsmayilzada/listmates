@@ -46,13 +46,7 @@ const appPages: RouteObject[] = [
   },
   {
     path: 'game',
-    element: (
-      <PlaceholderPage
-        title="Game"
-        description="The daily word game and Sudoku, with your streak and your friends' results."
-        issue="#17"
-      />
-    ),
+    lazy: async () => ({ Component: (await import('@/pages/GamePage')).GamePage }),
   },
   {
     // Loaded only when opened: the chart library (Recharts) is large.

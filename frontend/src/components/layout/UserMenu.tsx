@@ -12,15 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAuth, useLogout } from '@/hooks/useAuth'
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join('')
-}
+import { initials } from '@/lib/utils'
 
 export function UserMenu() {
   const { user } = useAuth()
