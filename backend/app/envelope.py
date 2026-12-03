@@ -84,6 +84,12 @@ def google_not_configured() -> ApiError:
                     "values in backend/.env.")
 
 
+def service_unavailable() -> ApiError:
+    """GET /health: the database did not answer the ping."""
+    return ApiError(503, "SERVICE_UNAVAILABLE", "The database is not reachable.",
+                    [{"field": "db", "message": "down"}])
+
+
 def public_limit_reached() -> ApiError:
     return ApiError(409, "PUBLIC_LIST_LIMIT_REACHED",
                     "You already have 4 Public lists. Make one of them Network or Personal first.")

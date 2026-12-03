@@ -1,4 +1,6 @@
 """MongoDB connection: init_db() connects and registers the Beanie models."""
+import asyncio
+
 from beanie import init_beanie
 
 from app.config import settings
@@ -33,6 +35,21 @@ async def init_db(drop_collections: bool = False) -> None:
         for name in await database.list_collection_names():
             await database.drop_collection(name)
     await init_beanie(database=client[settings.MONGODB_DB], document_models=DOCUMENT_MODELS)
+
+
+# The first ping to a remote cluster (Atlas) also opens the connection (DNS, TLS), which can take
+# a few seconds; 2 seconds was too short and made the first /health after startup answer 503.
+PING_TIMEOUT_SECONDS = 5
+
+
+async def ping_db() -> None:
+    """Run MongoDB's "ping" command on the client init_db() connected (never a new one).
+
+    Raises if init_db() has not run yet, or if there is no answer within PING_TIMEOUT_SECONDS.
+    """
+    if client is None:
+        raise RuntimeError("The database is not connected.")
+    await asyncio.wait_for(client.admin.command("ping"), timeout=PING_TIMEOUT_SECONDS)
 
 
 def close_db() -> None:
