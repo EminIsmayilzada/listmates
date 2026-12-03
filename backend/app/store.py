@@ -6,12 +6,14 @@ look exactly like the API JSON (docs/API.md, section 7). Every function is async
 from datetime import date, datetime, timezone
 
 from beanie import PydanticObjectId
+from pymongo.errors import DuplicateKeyError
 
 from app.mock_data import USERS, seed_lists
-from app.models import (ActivityEvent, Counter, Follow, Group, Item, Report, TodoList, User,
-                        next_item_ids, next_list_id)
+from app.models import (ActivityEvent, Counter, Follow, Group, Item, Puzzle, PuzzleResult, Report,
+                        TodoList, User, next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
+from app.models.puzzle import PuzzleKind
 
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # missedOn is read-only: only the nightly job (app/scheduler.py) adds days to it.
@@ -22,7 +24,7 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "missedOn")
 
 async def reset() -> None:
     """Empty the collections the tests write to, then load the seed data. Used by the tests."""
-    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report):
+    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report, Puzzle, PuzzleResult):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -320,6 +322,82 @@ async def save_report(user_id: str, month: str, stats: dict, ai: dict | None, te
          "$setOnInsert": {"createdAt": now}},
         upsert=True)
     return await Report.find_one({"userId": user_id, "month": month})
+
+
+# --- Daily games -------------------------------------------------------------
+
+async def get_or_create_puzzle(day: str, kind: PuzzleKind, data: dict, solution: dict) -> Puzzle:
+    """The puzzle of this kind for the day ("YYYY-MM-DD", Baku), made on first use.
+
+    (date, kind) is a unique index: if another request makes it at the same moment, our insert
+    fails with DuplicateKeyError and we read theirs instead.
+    """
+    found = await Puzzle.find_one({"date": day, "kind": kind})
+    if found is not None:
+        return found
+    puzzle = Puzzle(date=day, kind=kind, data=data, solution=solution)
+    try:
+        await puzzle.insert()
+    except DuplicateKeyError:
+        return await Puzzle.find_one({"date": day, "kind": kind})
+    return puzzle
+
+
+async def get_puzzle_result(puzzle_id: PydanticObjectId, user_id: str) -> PuzzleResult | None:
+    return await PuzzleResult.find_one({"puzzleId": puzzle_id, "userId": user_id})
+
+
+async def start_puzzle_result(puzzle: Puzzle, user_id: str) -> PuzzleResult:
+    """The user's result for the puzzle, made (with startedAt = now) on their first move.
+
+    (puzzleId, userId) is a unique index, so two first moves at once still make only one.
+    """
+    found = await get_puzzle_result(puzzle.id, user_id)
+    if found is not None:
+        return found
+    result = PuzzleResult(puzzleId=puzzle.id, userId=user_id, kind=puzzle.kind, date=puzzle.date,
+                          startedAt=utcnow())
+    try:
+        await result.insert()
+    except DuplicateKeyError:
+        return await get_puzzle_result(puzzle.id, user_id)
+    return result
+
+
+async def add_word_guess(result_id: PydanticObjectId, guesses_before: int, guess: str,
+                         finish: dict | None) -> bool:
+    """Add a guess to an unfinished word game, and finish it if `finish` is given
+    (solved, score, durationSeconds, finishedAt).
+
+    Only applies if the game still has exactly `guesses_before` guesses and is not finished, so two
+    guesses sent at once can never add a 7th guess or finish the game twice. Returns False when
+    another request changed the game first; read it again and decide anew.
+    """
+    update: dict = {"$push": {"guesses": guess}}
+    if finish is not None:
+        update["$set"] = {"finished": True, **finish}
+    outcome = await PuzzleResult.get_motor_collection().update_one(
+        {"_id": result_id, "finished": False, "guesses": {"$size": guesses_before}}, update)
+    return outcome.modified_count == 1
+
+
+async def get_streak(user_id: str) -> dict | None:
+    """{currentStreak, longestStreak, lastStreakDate} as saved, or None for an unknown user."""
+    doc = await User.get(user_id)
+    if doc is None:
+        return None
+    return {"currentStreak": doc.currentStreak, "longestStreak": doc.longestStreak,
+            "lastStreakDate": doc.lastStreakDate}
+
+
+async def save_streak(user_id: str, expected_last: str | None, current: int, longest: int,
+                      last: str) -> bool:
+    """Save the new streak only if lastStreakDate is still `expected_last` (nobody else updated it
+    since we read it). Returns False otherwise."""
+    outcome = await User.get_motor_collection().update_one(
+        {"_id": user_id, "lastStreakDate": expected_last},
+        {"$set": {"currentStreak": current, "longestStreak": longest, "lastStreakDate": last}})
+    return outcome.matched_count == 1
 
 
 # --- Users -------------------------------------------------------------------

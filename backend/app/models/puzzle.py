@@ -28,9 +28,13 @@ class PuzzleResult(Document):
     userId: str
     kind: PuzzleKind
     date: str
+    guesses: list[str] = Field(default_factory=list)  # the word game: the words tried so far, in order
+    finished: bool = False  # solved, or out of guesses; nothing changes after this
     solved: bool = False
     score: int = 0
-    durationSeconds: int | None = None
+    durationSeconds: int | None = None  # from startedAt to finishedAt
+    startedAt: datetime | None = None  # the first move
+    finishedAt: datetime | None = None
     createdAt: datetime = Field(default_factory=utcnow)
 
     class Settings:

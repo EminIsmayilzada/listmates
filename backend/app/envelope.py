@@ -104,6 +104,12 @@ def service_unavailable() -> ApiError:
                     [{"field": "db", "message": "down"}])
 
 
+def game_already_finished() -> ApiError:
+    """POST /games/word/guess after today's game was solved or ran out of guesses."""
+    return ApiError(409, "GAME_ALREADY_FINISHED",
+                    "You've already finished today's word. Come back tomorrow for a new one.")
+
+
 def public_limit_reached() -> ApiError:
     return ApiError(409, "PUBLIC_LIST_LIMIT_REACHED",
                     "You already have 4 Public lists. Make one of them Network or Personal first.")
