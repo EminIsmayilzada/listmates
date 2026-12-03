@@ -9,8 +9,8 @@ from beanie import PydanticObjectId
 from pymongo.errors import DuplicateKeyError
 
 from app.mock_data import USERS, seed_lists
-from app.models import (ActivityEvent, Counter, Follow, Group, Item, Puzzle, PuzzleResult, Report,
-                        TodoList, User, next_item_ids, next_list_id)
+from app.models import (ActivityEvent, Counter, Follow, Group, Item, Notification, Puzzle, PuzzleResult,
+                        Report, TodoList, User, next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
 from app.models.puzzle import PuzzleKind
@@ -24,7 +24,8 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "missedOn")
 
 async def reset() -> None:
     """Empty the collections the tests write to, then load the seed data. Used by the tests."""
-    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report, Puzzle, PuzzleResult):
+    for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report, Puzzle, PuzzleResult,
+                  Notification):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -278,6 +279,12 @@ async def is_accepted_follower(follower_id: str, following_id: str) -> bool:
                                   "status": "accepted"}) is not None
 
 
+async def following_ids(user_id: str) -> list[str]:
+    """IDs of the people this user follows (accepted only; pending requests don't count)."""
+    found = await Follow.find({"followerId": user_id, "status": "accepted"}).to_list()
+    return [follow.followingId for follow in found]
+
+
 async def is_group_member(user_id: str, group_id: str) -> bool:
     """Does this user lead or belong to the group? False when the group does not exist."""
     group = await Group.get(PydanticObjectId(group_id))
@@ -381,6 +388,12 @@ async def add_word_guess(result_id: PydanticObjectId, guesses_before: int, guess
     return outcome.modified_count == 1
 
 
+async def get_puzzle_results(puzzle_id: PydanticObjectId, user_ids: list[str]) -> dict[str, PuzzleResult]:
+    """These users' results for the puzzle, keyed by user ID. Users who haven't played are missing."""
+    found = await PuzzleResult.find({"puzzleId": puzzle_id, "userId": {"$in": user_ids}}).to_list()
+    return {result.userId: result for result in found}
+
+
 async def get_streak(user_id: str) -> dict | None:
     """{currentStreak, longestStreak, lastStreakDate} as saved, or None for an unknown user."""
     doc = await User.get(user_id)
@@ -400,7 +413,51 @@ async def save_streak(user_id: str, expected_last: str | None, current: int, lon
     return outcome.matched_count == 1
 
 
+# --- Notifications -----------------------------------------------------------
+
+async def reminded_user_ids(actor_id: str, start: datetime, end: datetime) -> set[str]:
+    """Whom actor_id sent a game_reminder notification with start <= createdAt < end."""
+    ids = await Notification.get_motor_collection().distinct(
+        "userId", {"type": "game_reminder", "actorId": actor_id, "createdAt": {"$gte": start, "$lt": end}})
+    return set(ids)
+
+
+# --- Today's tasks -----------------------------------------------------------
+
+async def todays_tasks(user_id: str, day: str) -> list[dict]:
+    """The user's undone tasks for `day` ("YYYY-MM-DD", Baku): every item of their own lists, and
+    items of other lists assigned to them, that is due that day or repeats daily.
+
+    Due-that-day first, then daily ones (a daily item due that day counts as due). Within each
+    group: the user's own lists in dashboard order, then other lists oldest first, items in order.
+    """
+    found = await TodoList.find({"$or": [{"ownerId": user_id}, {"items.assignees": user_id}]}).to_list()
+    found.sort(key=lambda doc: (doc.ownerId != user_id, doc.position if doc.ownerId == user_id else 0,
+                                doc.createdAt, doc.id))
+    due, daily = [], []
+    for doc in found:
+        for item in sorted(doc.items, key=lambda item: item.position):
+            if item.done or (doc.ownerId != user_id and user_id not in item.assignees):
+                continue
+            task = {"listId": doc.id, "listTitle": doc.title, "itemId": item.id, "text": item.text,
+                    "dueDate": item.dueDate, "repeatDaily": item.repeatDaily}
+            if item.dueDate == day:
+                due.append(task)
+            elif item.repeatDaily:
+                daily.append(task)
+    return due + daily
+
+
 # --- Users -------------------------------------------------------------------
+
+async def get_people(user_ids: list[str]) -> list[dict]:
+    """Public facts about these users for leaderboards: id, name, avatarUrl and the saved streak
+    fields. Unknown IDs are left out."""
+    found = await User.find({"_id": {"$in": user_ids}}).to_list()
+    return [{"id": doc.id, "name": doc.name, "avatarUrl": doc.avatarUrl,
+             "currentStreak": doc.currentStreak, "longestStreak": doc.longestStreak,
+             "lastStreakDate": doc.lastStreakDate} for doc in found]
+
 
 def _own_user_to_api(doc: User) -> dict:
     """The signed-in user's own account, for GET /auth/me.

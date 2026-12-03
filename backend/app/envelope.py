@@ -82,6 +82,11 @@ def item_not_found(item_id: str) -> ApiError:
     return ApiError(404, "ITEM_NOT_FOUND", f"No task with ID {item_id} was found in this list.")
 
 
+def user_not_found(user_id: str) -> ApiError:
+    """Also for users who exist but are not visible to the caller (e.g. not followed)."""
+    return ApiError(404, "USER_NOT_FOUND", f"No user with ID {user_id} was found.")
+
+
 def report_not_found(month: str) -> ApiError:
     return ApiError(404, "REPORT_NOT_FOUND", f"You have no report for {month}.")
 
@@ -108,6 +113,16 @@ def game_already_finished() -> ApiError:
     """POST /games/word/guess after today's game was solved or ran out of guesses."""
     return ApiError(409, "GAME_ALREADY_FINISHED",
                     "You've already finished today's word. Come back tomorrow for a new one.")
+
+
+def already_played(name: str) -> ApiError:
+    """POST /games/remind/{user_id} for someone who has already played today's game."""
+    return ApiError(409, "ALREADY_PLAYED", f"{name} has already played today's Daily Word.")
+
+
+def reminder_already_sent(name: str) -> ApiError:
+    """POST /games/remind/{user_id} a second time on the same day."""
+    return ApiError(409, "REMINDER_ALREADY_SENT", f"You've already reminded {name} today.")
 
 
 def public_limit_reached() -> ApiError:

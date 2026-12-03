@@ -5,11 +5,9 @@ holds every word a player may guess, answers included. Both are loaded once, at 
 """
 import random
 from collections import Counter
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Literal
-
-from app.config import TIMEZONE
 
 DATA_DIR = Path(__file__).parent / "data"
 WORD_LENGTH = 5
@@ -31,11 +29,6 @@ ALLOWED = _load("allowed.txt") | ANSWERS  # every answer can always be guessed
 # Sorted first, so the order does not depend on how the set happens to iterate.
 _ORDER = sorted(ANSWERS)
 random.Random(SHUFFLE_SEED).shuffle(_ORDER)
-
-
-def today_in_baku() -> date:
-    """Today's date in Baku. The tests replace it to pretend it is another day."""
-    return datetime.now(TIMEZONE).date()
 
 
 def daily_word(day: date) -> str:

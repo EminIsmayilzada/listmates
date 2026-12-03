@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from app import store
+from app import dates, store
 from app.config import TIMEZONE
 from app.games import streaks, words
 from app.models import ActivityEvent, Puzzle, PuzzleResult, User
@@ -17,7 +17,7 @@ WRONG = ["slate", "pious", "brown", "fight", "jumpy", "lemon"]  # none of them i
 @pytest.fixture(autouse=True)
 def today(monkeypatch):
     """Every test plays on TODAY (Baku)."""
-    monkeypatch.setattr(words, "today_in_baku", lambda: TODAY)
+    monkeypatch.setattr(dates, "today_in_baku", lambda: TODAY)
 
 
 @pytest.fixture
@@ -82,7 +82,13 @@ def test_daily_word_changes_daily_and_repeats_after_the_whole_list():
 
 def test_today_in_baku_uses_baku_time(monkeypatch):
     monkeypatch.undo()  # the real today_in_baku, not the fixture's
-    assert words.today_in_baku() == datetime.now(TIMEZONE).date()
+    assert dates.today_in_baku() == datetime.now(TIMEZONE).date()
+
+
+def test_day_bounds_are_baku_midnights_in_utc():
+    start, end = dates.day_bounds(TODAY)
+    assert start.isoformat() == "2026-12-02T20:00:00+00:00"  # Baku is UTC+4
+    assert end.isoformat() == "2026-12-03T20:00:00+00:00"
 
 
 # --- score_guess ---------------------------------------------------------------

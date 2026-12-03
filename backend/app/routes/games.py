@@ -1,17 +1,20 @@
-"""The daily games (issue #17). For now the Daily Word: guess today's 5-letter word in 6 tries.
+"""The daily games (issues #17-#19). For now the Daily Word: guess today's 5-letter word in 6 tries,
+see how the people you follow did, and remind those who haven't played.
 
-The answer is never sent until the player's game is over.
+The answer is never sent until the player's game is over, and nobody sees another player's guesses.
 """
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, Request
 
-from app import store
+from app import dates, store
 from app.auth import get_current_user
-from app.envelope import game_already_finished, success
+from app.envelope import (already_played, game_already_finished, reminder_already_sent, success,
+                          user_not_found)
 from app.games import streaks, words
 from app.models import Puzzle, PuzzleResult
 from app.models.base import utcnow
+from app.notify import notify
 from app.validation import check_guess_body, parse_json_object
 
 router = APIRouter(prefix="/api/v1/games", tags=["games"])
@@ -45,7 +48,7 @@ def _seconds_between(start: datetime | None, end: datetime) -> int | None:
 async def todays_word_puzzle() -> Puzzle:
     """Today's word puzzle (Baku day), made on first use. The answer is stored in its solution,
     so it never changes for the day, even if the word lists are edited."""
-    today = words.today_in_baku()
+    today = dates.today_in_baku()
     return await store.get_or_create_puzzle(
         today.isoformat(), "word",
         data={"length": words.WORD_LENGTH, "maxGuesses": words.MAX_GUESSES},
@@ -118,3 +121,75 @@ async def word_guess(request: Request, user: dict = Depends(get_current_user)):
 
     result = await store.get_puzzle_result(puzzle.id, user["id"])
     return success(word_game_state(puzzle, result, streak), message)
+
+
+# --- Leaderboard and reminders (issues #18, #19) ---------------------------------
+
+def leaderboard_row(person: dict, result: PuzzleResult | None, my_id: str, today: date,
+                    reminded: set[str]) -> dict:
+    """One person's line on today's leaderboard. Only counts and the score: never their guesses."""
+    played = result is not None  # a result is made on the first guess
+    finished = played and result.finished
+    is_me = person["id"] == my_id
+    return {
+        "userId": person["id"],
+        "name": person["name"],
+        "avatarUrl": person["avatarUrl"],
+        "played": played,
+        "finished": finished,
+        "solved": finished and result.solved,
+        "guessesUsed": len(result.guesses) if played else 0,
+        "score": result.score if finished else None,
+        "currentStreak": streaks.shown_streak(person, today)["current"],
+        "isMe": is_me,
+        # Everyone else on the board is someone I follow (accepted).
+        "canRemind": not is_me and not played and person["id"] not in reminded,
+    }
+
+
+def leaderboard_order(row: dict) -> tuple:
+    """Solved (fewest guesses first), then finished but not solved, then still playing, then not
+    played. Ties by name."""
+    if row["solved"]:
+        group = 0
+    elif row["finished"]:
+        group = 1
+    elif row["played"]:
+        group = 2
+    else:
+        group = 3
+    return group, row["guessesUsed"] if row["solved"] else 0, row["name"].casefold(), row["userId"]
+
+
+@router.get("/word/leaderboard", summary="Today's word game for you and the people you follow")
+async def word_leaderboard(user: dict = Depends(get_current_user)):
+    puzzle = await todays_word_puzzle()
+    today = date.fromisoformat(puzzle.date)
+    people = await store.get_people([user["id"], *await store.following_ids(user["id"])])
+    results = await store.get_puzzle_results(puzzle.id, [person["id"] for person in people])
+    reminded = await store.reminded_user_ids(user["id"], *dates.day_bounds(today))
+    rows = [leaderboard_row(person, results.get(person["id"]), user["id"], today, reminded)
+            for person in people]
+    return success(sorted(rows, key=leaderboard_order), "Today's leaderboard.")
+
+
+@router.post("/remind/{user_id}", status_code=201,
+             summary="Remind someone you follow to play today's Daily Word")
+async def remind(user_id: str, user: dict = Depends(get_current_user)):
+    # Someone I don't follow gets the same 404 as an ID that doesn't exist.
+    if not await store.is_accepted_follower(user["id"], user_id):
+        raise user_not_found(user_id)
+    people = await store.get_people([user_id])
+    if not people:  # a follow left behind by a deleted account
+        raise user_not_found(user_id)
+    name = people[0]["name"]
+
+    puzzle = await todays_word_puzzle()
+    if await store.get_puzzle_result(puzzle.id, user_id) is not None:
+        raise already_played(name)
+    if user_id in await store.reminded_user_ids(user["id"], *dates.day_bounds(date.fromisoformat(puzzle.date))):
+        raise reminder_already_sent(name)
+
+    await notify(user_id, "game_reminder", actor_id=user["id"],
+                 text=f"{user['name']} reminded you to play today's Daily Word.")
+    return success({"userId": user_id, "name": name}, f"Reminder sent to {name}.", status_code=201)
