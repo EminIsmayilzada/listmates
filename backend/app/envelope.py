@@ -78,6 +78,16 @@ def list_not_found(list_id: str) -> ApiError:
     return ApiError(404, "LIST_NOT_FOUND", f"No list with ID {list_id} was found.")
 
 
+def item_not_found(item_id: str) -> ApiError:
+    return ApiError(404, "ITEM_NOT_FOUND", f"No task with ID {item_id} was found in this list.")
+
+
+def ai_unavailable() -> ApiError:
+    """The AI provider failed or gave an unusable answer (app/ai.py raised AiError)."""
+    return ApiError(503, "AI_UNAVAILABLE",
+                    "The AI helper isn't available right now. Please try again in a minute.")
+
+
 def google_not_configured() -> ApiError:
     return ApiError(503, "GOOGLE_NOT_CONFIGURED",
                     "Google sign-in is not set up on this server. Fill in the GOOGLE_* and JWT_SECRET "
