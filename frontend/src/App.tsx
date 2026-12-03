@@ -14,14 +14,9 @@ const appPages: RouteObject[] = [
   { index: true, element: <Navigate to="/lists" replace /> },
   { path: 'lists', element: <MyListsPage /> },
   {
+    // Loaded only when a list is opened: the notes editor (BlockNote) is large.
     path: 'lists/:listId',
-    element: (
-      <PlaceholderPage
-        title="List"
-        description="The list page: tasks, notes, due dates and who can see it."
-        issue="#3"
-      />
-    ),
+    lazy: async () => ({ Component: (await import('@/pages/ListPage')).ListPage }),
   },
   {
     path: 'feed',

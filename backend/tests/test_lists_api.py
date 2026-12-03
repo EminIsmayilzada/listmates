@@ -41,7 +41,7 @@ def test_create_list(client):
     assert data["id"] == "list_301"
     assert data["ownerId"] == "user-a"
     assert data["items"][1] == {"id": "item_1002", "text": "Scarf for Mom", "done": False,
-                                "dueDate": None, "repeatDaily": False}
+                                "dueDate": None, "repeatDaily": False, "missedOn": []}
 
 
 def test_create_uses_defaults(client):
@@ -115,7 +115,8 @@ def test_put_gives_new_ids_to_unknown_and_repeated_ids(client):
     items = client.put("/api/v1/lists/list_103", json=body, headers=auth("a")).json()["data"]["items"]
     assert [item["id"] for item in items] == ["item_1001", "item_1002", "item_6", "item_1003"]
     assert client.get("/api/v1/lists/list_101", headers=auth("a")).json()["data"]["items"][0] == {
-        "id": "item_1", "text": "Atomic Habits", "done": True, "dueDate": None, "repeatDaily": False}
+        "id": "item_1", "text": "Atomic Habits", "done": True, "dueDate": None, "repeatDaily": False,
+        "missedOn": []}
 
 
 def test_delete_list(client):

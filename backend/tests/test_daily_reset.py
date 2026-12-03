@@ -107,3 +107,40 @@ def test_job_runs_at_midnight_in_baku():
     trigger = scheduler.get_job("reset_daily_tasks").trigger
     noon = datetime(2026, 11, 30, 12, 0, tzinfo=TIMEZONE)
     assert trigger.get_next_fire_time(None, noon) == MIDNIGHT
+
+
+# --- missedOn in the API (read-only) ------------------------------------------
+
+def api_items(client, list_id="list_102", who="a") -> dict:
+    data = client.get(f"/api/v1/lists/{list_id}", headers=auth(who)).json()["data"]
+    return {item["id"]: item for item in data["items"]}
+
+
+def test_api_shows_missed_days(client):
+    assert api_items(client)["item_4"]["missedOn"] == []
+    reset(client)
+    assert api_items(client)["item_4"]["missedOn"] == ["2026-11-30"]
+    # Other people who can see the list see them too (needed for nudges).
+    assert api_items(client, who="admin")["item_5"]["missedOn"] == ["2026-11-30"]
+
+
+def test_missed_days_cannot_be_changed_by_the_client(client):
+    reset(client)
+    items = list(api_items(client).values())
+    items[0]["missedOn"] = []  # try to hide the missed day
+    items[1]["missedOn"] = ["2020-01-01", "not a date"]
+    items.append({"text": "New daily", "repeatDaily": True, "missedOn": ["2026-11-29"]})
+    body = {"title": "Daily habits", "visibility": "network", "items": items}
+    response = client.put("/api/v1/lists/list_102", json=body, headers=auth("a"))
+    assert response.status_code == 200
+    saved = response.json()["data"]["items"]
+    assert [item["missedOn"] for item in saved] == [["2026-11-30"], ["2026-11-30"], []]
+    assert states(client) == {"item_4": (False, ["2026-11-30"]), "item_5": (False, ["2026-11-30"]),
+                              saved[2]["id"]: (False, [])}
+
+
+def test_new_items_have_no_missed_days(client):
+    body = {"title": "Habits", "items": [{"text": "Read", "repeatDaily": True, "missedOn": ["2026-11-29"]}]}
+    response = client.post("/api/v1/lists", json=body, headers=auth("a"))
+    assert response.status_code == 201
+    assert response.json()["data"]["items"][0]["missedOn"] == []

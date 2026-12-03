@@ -24,17 +24,45 @@ export function createList(fields: NewList) {
   return api.post<TodoList>('/lists', withoutEmptyGroup(fields))
 }
 
-/** PUT replaces the whole list, so send every field and every item (with its id, to keep it). */
-export function replaceList(list: TodoList, changes: Partial<NewList>) {
-  const next = { ...list, ...changes }
+/** Item IDs the server made look like item_1001; our temporary ones (tmp_...) are left out. */
+export const SERVER_ITEM_ID = /^item_[0-9]+$/
+
+/**
+ * Save the list as it is. PUT replaces the whole list, so every field and every task is sent
+ * (tasks with their id, to keep it). Notes are left out, so the server keeps them; missedOn is
+ * read-only and left out too.
+ */
+export function saveList(list: TodoList) {
   return api.put<TodoList>(`/lists/${list.id}`, withoutEmptyGroup({
-    title: next.title,
-    description: next.description,
-    visibility: next.visibility,
-    groupId: next.groupId,
-    items: next.items.map(({ id, text, done, dueDate, repeatDaily }) => ({ id, text, done, dueDate, repeatDaily })),
+    title: list.title,
+    description: list.description,
+    visibility: list.visibility,
+    groupId: list.groupId,
+    items: list.items.map(({ id, text, done, dueDate, repeatDaily }) => ({
+      ...(SERVER_ITEM_ID.test(id) ? { id } : {}),
+      text,
+      done,
+      dueDate,
+      repeatDaily,
+    })),
   }))
 }
+
+export function replaceList(list: TodoList, changes: Partial<NewList>) {
+  return saveList({ ...list, ...changes })
+}
+
+export function fetchList(id: string) {
+  return api.get<TodoList>(`/lists/${id}`)
+}
+
+export function saveNotes(listId: string, notes: unknown[], options?: { keepalive?: boolean }) {
+  return api.put<TodoList>(`/lists/${listId}/notes`, { notes }, options)
+}
+
+/** The server allows at most 50 tasks of 1-120 characters. */
+export const MAX_ITEMS = 50
+export const MAX_ITEM_TEXT = 120
 
 export function deleteList(id: string) {
   return api.delete<null>(`/lists/${id}`)
@@ -57,4 +85,12 @@ export const VISIBILITY_LABELS: Record<Visibility, string> = {
   network: 'Network',
   public: 'Public',
   group: 'Group',
+}
+
+/** One line under each choice of "Who can see this list". */
+export const VISIBILITY_HINTS: Record<Visibility, string> = {
+  personal: 'Only you.',
+  network: 'You and the followers you accepted.',
+  public: `Anyone, and it shows on your profile (at most ${PUBLIC_LIST_LIMIT}).`,
+  group: 'The members of the group.',
 }

@@ -5,7 +5,8 @@ from app import store
 from app.auth import get_current_user
 from app.envelope import public_limit_reached, success, validation_error
 from app.permissions import get_editable_list, get_owned_list, get_viewable_list, owner_filter_for
-from app.validation import check_list_body, check_list_id, check_list_query, check_order_body, parse_json_object
+from app.validation import (check_list_body, check_list_id, check_list_query, check_notes_body, check_order_body,
+                            parse_json_object)
 
 router = APIRouter(prefix="/api/v1/lists", tags=["lists"])
 
@@ -29,7 +30,10 @@ LIST_BODY_DOCS = {
                     "text": {"type": "string", "minLength": 1, "maxLength": 120},
                     "done": {"type": "boolean"},
                     "dueDate": {"type": "string", "format": "date", "nullable": True},
-                    "repeatDaily": {"type": "boolean"}}}}}},
+                    "repeatDaily": {"type": "boolean"}}}},
+                "notes": {"type": "array", "items": {"type": "object"},
+                          "description": "BlockNote editor blocks (max 100 KB). Leave it out of a PUT "
+                                         "to keep the current notes."}}},
             "example": {"title": "Gifts for December", "description": "Ideas for the New Year.",
                         "visibility": "personal",
                         "items": [{"text": "Book for Leyla", "dueDate": "2026-12-20"}]},
@@ -107,6 +111,21 @@ async def reorder_items(list_id: str, request: Request, user: dict = Depends(get
     body = parse_json_object(await request.body())
     item_ids = check_order_body(body, "itemIds", [item["id"] for item in existing["items"]])
     return success(await store.reorder_items(list_id, item_ids), "Item order saved.")
+
+
+NOTES_BODY_DOCS = {"requestBody": {"required": True, "content": {"application/json": {
+    "schema": {"type": "object", "required": ["notes"], "additionalProperties": False, "properties": {
+        "notes": {"type": "array", "items": {"type": "object"}, "description": "BlockNote blocks, max 100 KB"}}},
+    "example": {"notes": [{"type": "paragraph", "content": [{"type": "text", "text": "Bring snacks", "styles": {}}]}]},
+}}}}
+
+
+@router.put("/{list_id}/notes", summary="Save a list's notes (owner or admin)", openapi_extra=NOTES_BODY_DOCS)
+async def save_notes(list_id: str, request: Request, user: dict = Depends(get_current_user)):
+    check_list_id(list_id)
+    await get_editable_list(user, list_id)
+    notes = check_notes_body(parse_json_object(await request.body()))
+    return success(await store.save_notes(list_id, notes), "Notes saved.")
 
 
 @router.put("/{list_id}", summary="Replace a list (owner or admin)", openapi_extra=LIST_BODY_DOCS)

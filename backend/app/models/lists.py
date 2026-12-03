@@ -41,6 +41,8 @@ class TodoList(Document):
     groupId: PydanticObjectId | None = None  # set when visibility is "group"
     position: int = 0  # order on the owner's dashboard
     items: list[Item] = Field(default_factory=list)
+    # The list's notes: a BlockNote editor document (a JSON array of blocks). Never sent to the AI.
+    notes: list[dict] = Field(default_factory=list)
     createdAt: datetime = Field(default_factory=utcnow)
     updatedAt: datetime = Field(default_factory=utcnow)
 
