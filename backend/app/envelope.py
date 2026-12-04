@@ -134,3 +134,23 @@ def reminder_already_sent(name: str) -> ApiError:
 def public_limit_reached() -> ApiError:
     return ApiError(409, "PUBLIC_LIST_LIMIT_REACHED",
                     "You already have 4 Public lists. Make one of them Network or Personal first.")
+
+
+def follow_not_found(user_id: str) -> ApiError:
+    """DELETE /users/{id}/follow when you neither follow nor asked to follow them."""
+    return ApiError(404, "FOLLOW_NOT_FOUND", f"You don't follow user {user_id} and have no request to them.")
+
+
+def follow_request_not_found(user_id: str) -> ApiError:
+    """Accept or decline when user_id has no pending request to you."""
+    return ApiError(404, "FOLLOW_REQUEST_NOT_FOUND", f"User {user_id} has no pending follow request to you.")
+
+
+def cannot_follow_yourself() -> ApiError:
+    return ApiError(409, "CANNOT_FOLLOW_YOURSELF", "You can't follow yourself.")
+
+
+def follow_already_exists(following: bool) -> ApiError:
+    """POST /users/{id}/follow when you already follow them or already asked."""
+    message = "You already follow this user." if following else "You already asked to follow this user."
+    return ApiError(409, "FOLLOW_ALREADY_EXISTS", message)

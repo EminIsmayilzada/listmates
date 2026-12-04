@@ -663,3 +663,82 @@ async def update_profile(user_id: str, fields: dict) -> dict:
     await User.get_motor_collection().update_one({"_id": user_id},
                                                  {"$set": {**fields, "updatedAt": utcnow()}})
     return await get_user(user_id)
+
+
+# --- Follows -----------------------------------------------------------------
+
+async def get_follow_status(follower_id: str, following_id: str) -> str:
+    """none, pending or following."""
+    return (await follow_statuses(follower_id, [following_id])).get(following_id, "none")
+
+
+async def create_follow_request(follower_id: str, following_id: str) -> bool:
+    """Save a pending request. False if one (pending or accepted) already exists; the unique index
+    on (followerId, followingId) keeps two requests sent at once from making two."""
+    try:
+        await Follow(followerId=follower_id, followingId=following_id).insert()
+    except DuplicateKeyError:
+        return False
+    return True
+
+
+async def delete_follow(follower_id: str, following_id: str) -> bool:
+    """Cancel a pending request or unfollow. False if there was nothing to delete."""
+    outcome = await Follow.get_motor_collection().delete_one(
+        {"followerId": follower_id, "followingId": following_id})
+    return outcome.deleted_count == 1
+
+
+async def accept_follow_request(follower_id: str, user_id: str) -> bool:
+    """Accept follower_id's pending request to user_id. False if there is no pending request."""
+    outcome = await Follow.get_motor_collection().update_one(
+        {"followerId": follower_id, "followingId": user_id, "status": "pending"},
+        {"$set": {"status": "accepted", "acceptedAt": utcnow()}})
+    return outcome.modified_count == 1
+
+
+async def decline_follow_request(follower_id: str, user_id: str) -> bool:
+    """Delete follower_id's pending request to user_id (they may ask again). False if none."""
+    outcome = await Follow.get_motor_collection().delete_one(
+        {"followerId": follower_id, "followingId": user_id, "status": "pending"})
+    return outcome.deleted_count == 1
+
+
+async def _people_from_follows(follows: list[Follow], id_field: str, time_field: str) -> list[dict]:
+    """Each follow's person (from id_field) with `since` (time_field, or createdAt if unset).
+    Follows of deleted users are left out."""
+    people = await people_by_id(getattr(follow, id_field) for follow in follows)
+    return [{**people[getattr(follow, id_field)],
+             "since": _format_time(getattr(follow, time_field) or follow.createdAt)}
+            for follow in follows if getattr(follow, id_field) in people]
+
+
+async def pending_follow_requests(user_id: str) -> list[dict]:
+    """People waiting for user_id to accept them, newest request first; `since` is when they asked."""
+    found = await Follow.find({"followingId": user_id, "status": "pending"}).sort("-createdAt", "-_id").to_list()
+    return await _people_from_follows(found, "followerId", "createdAt")
+
+
+async def followers_of(user_id: str) -> list[dict]:
+    """The people who follow user_id (accepted), newest first; `since` is when it was accepted."""
+    found = await Follow.find({"followingId": user_id, "status": "accepted"}).sort("-acceptedAt", "-_id").to_list()
+    return await _people_from_follows(found, "followerId", "acceptedAt")
+
+
+async def following_of(user_id: str) -> list[dict]:
+    """The people user_id follows (accepted), newest first."""
+    found = await Follow.find({"followerId": user_id, "status": "accepted"}).sort("-acceptedAt", "-_id").to_list()
+    return await _people_from_follows(found, "followingId", "acceptedAt")
+
+
+# --- Friends feed ------------------------------------------------------------
+
+async def find_feed(user_id: str, page: int, per_page: int) -> tuple[list[dict], int]:
+    """One page of the Public and Network lists of the people user_id follows (accepted), most
+    recently updated first, each with its owner; and how many there are in all."""
+    query = {"ownerId": {"$in": await following_ids(user_id)}, "visibility": {"$in": ["public", "network"]}}
+    total = await TodoList.find(query).count()
+    docs = await (TodoList.find(query).sort("-updatedAt", "-_id")
+                  .skip((page - 1) * per_page).limit(per_page).to_list())
+    owners = await people_by_id(doc.ownerId for doc in docs)
+    return [{**_to_api(doc), "owner": owners.get(doc.ownerId)} for doc in docs], total
