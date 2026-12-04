@@ -43,8 +43,15 @@ class Nudge(Document):
     toId: str
     listId: str
     itemId: str | None = None
+    day: str | None = None  # "YYYY-MM-DD" in Baku: one nudge per task per sender per day
     createdAt: datetime = Field(default_factory=utcnow)
 
     class Settings:
         name = "nudges"
-        indexes = [IndexModel([("toId", ASCENDING), ("createdAt", DESCENDING)])]
+        indexes = [
+            IndexModel([("toId", ASCENDING), ("createdAt", DESCENDING)]),
+            # Two nudges sent at once can't both be saved. Partial: older nudges have no day.
+            IndexModel([("fromId", ASCENDING), ("listId", ASCENDING), ("itemId", ASCENDING), ("day", ASCENDING)],
+                       name="one_nudge_per_task_per_day", unique=True,
+                       partialFilterExpression={"day": {"$type": "string"}}),
+        ]

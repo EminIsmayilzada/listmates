@@ -1,7 +1,7 @@
 """CRUD endpoints for the main resource, lists (docs/API.md, section 7)."""
 from fastapi import APIRouter, Depends, Query, Request
 
-from app import store
+from app import nudges, store
 from app.auth import get_current_user
 from app.envelope import public_limit_reached, success, validation_error
 from app.permissions import get_editable_list, get_owned_list, get_viewable_list, owner_filter_for
@@ -80,7 +80,8 @@ async def list_lists(
 @router.get("/{list_id}", summary="Get a list you can see")
 async def get_one_list(list_id: str, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    return success(await get_viewable_list(user, list_id), "List found.")
+    found = await get_viewable_list(user, list_id)
+    return success(await nudges.with_nudge_flags(user, found), "List found.")
 
 
 @router.post("", status_code=201, summary="Create a list", openapi_extra=LIST_BODY_DOCS)

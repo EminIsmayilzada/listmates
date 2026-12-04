@@ -814,3 +814,20 @@ async def reaction_counts(list_id: str, viewer_id: str, emoji_order: tuple[str, 
 
     return {"list": summary(counts.get(None, {})),
             "items": {item_id: summary(target) for item_id, target in counts.items() if item_id is not None}}
+
+
+# --- Nudges ------------------------------------------------------------------
+
+async def nudged_item_ids(from_id: str, list_id: str, day: str) -> set[str]:
+    """The items of this list from_id has already nudged about on `day` (Baku)."""
+    found = await Nudge.find({"fromId": from_id, "listId": list_id, "day": day}).to_list()
+    return {nudge.itemId for nudge in found}
+
+
+async def save_nudge(from_id: str, to_id: str, list_id: str, item_id: str, day: str) -> bool:
+    """Save a nudge. False if from_id already nudged about this item on `day`."""
+    try:
+        await Nudge(fromId=from_id, toId=to_id, listId=list_id, itemId=item_id, day=day).insert()
+    except DuplicateKeyError:
+        return False
+    return True

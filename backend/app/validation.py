@@ -172,7 +172,7 @@ def check_notes_body(body: dict) -> list[dict]:
 ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py
 # Fields the API shows but clients cannot change. They may be sent back (e.g. an item copied
 # from a GET) and are ignored; the server keeps its own value.
-READ_ONLY_ITEM_FIELDS = ("missedOn",)
+READ_ONLY_ITEM_FIELDS = ("missedOn", "canNudge")
 MAX_ITEMS = 50
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
