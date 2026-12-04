@@ -3,8 +3,10 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from app import nudges, store
 from app.auth import get_current_user
-from app.envelope import public_limit_reached, success, validation_error
-from app.permissions import get_editable_list, get_owned_list, get_viewable_list, owner_filter_for
+from app.envelope import forbidden, public_limit_reached, success, validation_error
+from app.permissions import (get_editable_list, get_list_for_editing, get_viewable_list, is_group_editor,
+                             owner_filter_for)
+from app.visibility import is_admin
 from app.validation import (check_list_body, check_list_id, check_list_query, check_notes_body, check_order_body,
                             parse_json_object)
 
@@ -104,11 +106,11 @@ async def reorder_lists(request: Request, user: dict = Depends(get_current_user)
     return success(await store.reorder_lists(user["id"], list_ids), "List order saved.")
 
 
-@router.put("/{list_id}/items/order", summary="Reorder a list's items (owner only)",
+@router.put("/{list_id}/items/order", summary="Reorder a list's items (owner, or group members)",
             openapi_extra=order_body_docs("itemIds", ["item_7", "item_6"]))
 async def reorder_items(list_id: str, request: Request, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    existing = await get_owned_list(user, list_id)
+    existing = await get_list_for_editing(user, list_id, allow_admin=False)
     body = parse_json_object(await request.body())
     item_ids = check_order_body(body, "itemIds", [item["id"] for item in existing["items"]])
     return success(await store.reorder_items(list_id, item_ids), "Item order saved.")
@@ -121,19 +123,23 @@ NOTES_BODY_DOCS = {"requestBody": {"required": True, "content": {"application/js
 }}}}
 
 
-@router.put("/{list_id}/notes", summary="Save a list's notes (owner or admin)", openapi_extra=NOTES_BODY_DOCS)
+@router.put("/{list_id}/notes", summary="Save a list's notes (owner, admin or group members)",
+            openapi_extra=NOTES_BODY_DOCS)
 async def save_notes(list_id: str, request: Request, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    await get_editable_list(user, list_id)
+    await get_list_for_editing(user, list_id)
     notes = check_notes_body(parse_json_object(await request.body()))
     return success(await store.save_notes(list_id, notes), "Notes saved.")
 
 
-@router.put("/{list_id}", summary="Replace a list (owner or admin)", openapi_extra=LIST_BODY_DOCS)
+@router.put("/{list_id}", summary="Replace a list (owner, admin or group members)", openapi_extra=LIST_BODY_DOCS)
 async def replace_list(list_id: str, request: Request, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    existing = await get_editable_list(user, list_id)
+    existing = await get_list_for_editing(user, list_id)
     fields = check_list_body(parse_json_object(await request.body()), replacing=True)
+    if (existing["ownerId"] != user["id"] and not is_admin(user) and await is_group_editor(user, existing)
+            and (fields["visibility"], fields["groupId"]) != ("group", existing["groupId"])):
+        raise forbidden("Only the owner of a group list can change who sees it.")
     await check_group(existing["ownerId"], fields)
     # A list that is already Public does not count against its own limit.
     if (fields["visibility"] == "public"

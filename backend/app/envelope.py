@@ -179,3 +179,8 @@ def task_not_missed() -> ApiError:
 
 def nudge_already_sent() -> ApiError:
     return ApiError(409, "NUDGE_ALREADY_SENT", "You've already nudged about this task today.")
+
+
+def group_not_found(group_id: str) -> ApiError:
+    """Also for a group the caller is not in: never reveal that it exists."""
+    return ApiError(404, "GROUP_NOT_FOUND", f"No group with ID {group_id} was found.")

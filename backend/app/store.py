@@ -831,3 +831,68 @@ async def save_nudge(from_id: str, to_id: str, list_id: str, item_id: str, day: 
     except DuplicateKeyError:
         return False
     return True
+
+
+# --- Groups ------------------------------------------------------------------
+
+def _group_to_api(doc: Group, viewer_id: str) -> dict:
+    return {"id": str(doc.id), "name": doc.name, "leaderId": doc.leaderId, "memberIds": doc.memberIds,
+            "memberCount": len(doc.memberIds), "isLeader": doc.leaderId == viewer_id,
+            "createdAt": _format_time(doc.createdAt)}
+
+
+async def accepted_followers_among(user_id: str, candidate_ids: list[str]) -> set[str]:
+    """Which of candidate_ids follow user_id (accepted)."""
+    found = await Follow.find({"followingId": user_id, "followerId": {"$in": candidate_ids},
+                               "status": "accepted"}).to_list()
+    return {follow.followerId for follow in found}
+
+
+async def create_group(leader_id: str, name: str, member_ids: list[str]) -> dict:
+    """Save a group. memberIds always holds the leader, first."""
+    doc = Group(name=name, leaderId=leader_id,
+                memberIds=[leader_id, *[member for member in member_ids if member != leader_id]])
+    await doc.insert()
+    return _group_to_api(doc, leader_id)
+
+
+async def find_groups_of(user_id: str) -> list[dict]:
+    """The groups the user leads or belongs to, oldest first."""
+    found = await (Group.find({"$or": [{"leaderId": user_id}, {"memberIds": user_id}]})
+                   .sort("+createdAt", "+_id").to_list())
+    return [_group_to_api(doc, user_id) for doc in found]
+
+
+async def get_group(group_id: str, viewer_id: str) -> dict | None:
+    doc = await Group.get(PydanticObjectId(group_id))
+    return None if doc is None else _group_to_api(doc, viewer_id)
+
+
+async def group_details(group: dict, viewer_id: str) -> dict:
+    """The group (from get_group) with its members (the leader first) and its lists."""
+    people = await people_by_id(group["memberIds"])
+    members = [{**people[member], "isLeader": member == group["leaderId"]}
+               for member in group["memberIds"] if member in people]
+    lists = await (TodoList.find({"groupId": PydanticObjectId(group["id"]), "visibility": "group"})
+                   .sort("+createdAt", "+_id").to_list())
+    return {**group, "members": members, "lists": [_to_api(doc) for doc in lists]}
+
+
+async def update_group(group_id: str, name: str | None, add_ids: list[str], remove_ids: list[str]) -> None:
+    """Rename the group and add or remove members (the leader is never removed)."""
+    doc = await Group.get(PydanticObjectId(group_id))
+    if name is not None:
+        doc.name = name
+    members = [member for member in doc.memberIds if member == doc.leaderId or member not in remove_ids]
+    members += [member for member in add_ids if member not in members]
+    doc.memberIds = members
+    await doc.save()
+
+
+async def delete_group(group_id: str) -> int:
+    """Delete the group. Its lists stay with their owners as Personal lists. Returns how many."""
+    outcome = await TodoList.get_motor_collection().update_many(
+        {"groupId": PydanticObjectId(group_id)},
+        {"$set": {"visibility": "personal", "groupId": None, "updatedAt": utcnow()}})
+    await Group.get_motor_collection().delete_one({"_id": PydanticObjectId(group_id)})
+    return outcome.modified_count

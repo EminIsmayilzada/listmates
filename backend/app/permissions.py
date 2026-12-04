@@ -48,3 +48,18 @@ async def get_social_list(user: dict, list_id: str) -> dict:
     if found["visibility"] == "personal" and found["ownerId"] != user["id"]:
         raise forbidden("Personal lists can't get comments or reactions from other people.")
     return found
+
+
+async def is_group_editor(user: dict, lst: dict) -> bool:
+    """Is the user a member of the group of this group list? (Not the owner's own check.)"""
+    return (lst["visibility"] == "group" and lst["groupId"] is not None
+            and await store.is_group_member(user["id"], lst["groupId"]))
+
+
+async def get_list_for_editing(user: dict, list_id: str, allow_admin: bool = True) -> dict:
+    """Return the list to someone who may change its tasks and notes: its owner, an admin (if
+    allow_admin), or, for a group list, any member of the group. 403 if the user can only see it."""
+    found = await get_viewable_list(user, list_id)
+    if found["ownerId"] == user["id"] or (allow_admin and is_admin(user)) or await is_group_editor(user, found):
+        return found
+    raise forbidden("Only the owner of the list can change it.")
