@@ -1,5 +1,5 @@
 """The signed-in user's own things under /api/v1/me: their profile settings, the follow requests
-waiting for them, and their tasks across lists (issues #6, #7, #19)."""
+waiting for them, and their tasks across lists (issues #6, #7, #13, #19)."""
 from fastapi import APIRouter, Depends, Request
 
 from app import dates, store
@@ -59,3 +59,10 @@ async def tasks_today(user: dict = Depends(get_current_user)):
     found = await store.todays_tasks(user["id"], dates.today_in_baku().isoformat())
     noun = "task" if len(found) == 1 else "tasks"
     return success(found, f"You have {len(found)} {noun} for today.")
+
+
+@router.get("/tasks", summary="My tasks: your undone tasks and group tasks assigned to you, by due date")
+async def my_tasks(user: dict = Depends(get_current_user)):
+    found = await store.my_tasks(user["id"])
+    noun = "task" if len(found) == 1 else "tasks"
+    return success(found, f"You have {len(found)} open {noun}.")

@@ -63,24 +63,28 @@ def _format_time(moment: datetime) -> str:
 
 
 def _to_api(doc: TodoList) -> dict:
-    """The list as the API shows it. Internal fields (position, assignees, ...) stay hidden."""
+    """The list as the API shows it. Internal fields (position, calendarEventId) stay hidden.
+    Items of group lists also have their assignees (user IDs)."""
+    fields = API_ITEM_FIELDS + ("assignees",) if doc.visibility == "group" else API_ITEM_FIELDS
     return {
         "id": doc.id, "ownerId": doc.ownerId, "title": doc.title,
         "description": doc.description, "visibility": doc.visibility,
         "groupId": None if doc.groupId is None else str(doc.groupId),
-        "items": [{field: getattr(item, field) for field in API_ITEM_FIELDS}
+        "items": [{field: getattr(item, field) for field in fields}
                   for item in sorted(doc.items, key=lambda item: item.position)],
         "notes": doc.notes,
         "createdAt": _format_time(doc.createdAt), "updatedAt": _format_time(doc.updatedAt),
     }
 
 
-async def _build_items(sent: list[dict], old: list[Item]) -> list[Item]:
+async def _build_items(sent: list[dict], old: list[Item], group_list: bool = False) -> list[Item]:
     """Turn the validated items into Item documents.
 
     An item whose id belongs to this list keeps that id (and its hidden fields such as
     missedOn). Items without an id, with an id this list does not have, or repeating an
     id already used in this request get a new server-made id.
+
+    Assignees are kept when an item is sent without them, and dropped unless it is a group list.
     """
     old_by_id = {item.id: item for item in old}
     kept_ids: list[str | None] = []  # one entry per sent item; None means "needs a new id"
@@ -93,6 +97,10 @@ async def _build_items(sent: list[dict], old: list[Item]) -> list[Item]:
     for position, (item, item_id) in enumerate(zip(sent, kept_ids)):
         values = {"text": item["text"], "done": item["done"], "dueDate": item["dueDate"],
                   "repeatDaily": item["repeatDaily"], "position": position}
+        assignees = item.get("assignees")
+        if assignees is None:
+            assignees = [] if item_id is None else old_by_id[item_id].assignees
+        values["assignees"] = list(assignees) if group_list else []
         if item_id is None:
             items.append(Item(id=next(new_ids), **values))
         else:
@@ -172,7 +180,8 @@ async def create_list(owner_id: str, fields: dict) -> dict:
     doc = TodoList(id=await next_list_id(), ownerId=owner_id, title=fields["title"],
                    description=fields["description"], visibility=fields["visibility"],
                    groupId=fields["groupId"], position=0 if last is None else last.position + 1,
-                   items=await _build_items(fields["items"], old=[]),
+                   items=await _build_items(fields["items"], old=[],
+                                            group_list=fields["visibility"] == "group"),
                    notes=fields.get("notes") or [],
                    createdAt=now, updatedAt=now)
     await doc.insert()
@@ -188,7 +197,8 @@ async def replace_list(list_id: str, fields: dict) -> dict:
     doc.description = fields["description"]
     doc.visibility = fields["visibility"]
     doc.groupId = None if fields["groupId"] is None else PydanticObjectId(fields["groupId"])
-    doc.items = await _build_items(fields["items"], old=old_items)
+    doc.items = await _build_items(fields["items"], old=old_items,
+                                   group_list=fields["visibility"] == "group")
     if fields.get("notes") is not None:  # left out of the body: keep the notes
         doc.notes = fields["notes"]
     doc.updatedAt = utcnow()
@@ -887,6 +897,11 @@ async def update_group(group_id: str, name: str | None, add_ids: list[str], remo
     members += [member for member in add_ids if member not in members]
     doc.memberIds = members
     await doc.save()
+    if remove_ids:  # people who left are no longer assigned to the group's tasks
+        for lst in await TodoList.find({"groupId": doc.id}).to_list():
+            for item in lst.items:
+                item.assignees = [member for member in item.assignees if member not in remove_ids]
+            await lst.save()
 
 
 async def delete_group(group_id: str) -> int:
@@ -896,3 +911,36 @@ async def delete_group(group_id: str) -> int:
         {"$set": {"visibility": "personal", "groupId": None, "updatedAt": utcnow()}})
     await Group.get_motor_collection().delete_one({"_id": PydanticObjectId(group_id)})
     return outcome.modified_count
+
+
+# --- My tasks ----------------------------------------------------------------
+
+async def my_tasks(user_id: str) -> list[dict]:
+    """The user's undone tasks: every item of their own lists, and items of group lists of groups
+    they are in that are assigned to them. Sorted by dueDate (tasks without one last), then list
+    and position. Each task has its list's title and, for group lists, the group's name."""
+    group_ids = [group.id for group in await Group.find({"$or": [{"leaderId": user_id},
+                                                                 {"memberIds": user_id}]}).to_list()]
+    found = await TodoList.find({"$or": [
+        {"ownerId": user_id},
+        {"visibility": "group", "groupId": {"$in": group_ids}, "items.assignees": user_id},
+    ]}).to_list()
+    groups = await Group.find({"_id": {"$in": [doc.groupId for doc in found if doc.groupId]}}).to_list()
+    names = {str(group.id): group.name for group in groups}
+    tasks = []
+    for doc in found:
+        group_id = str(doc.groupId) if doc.visibility == "group" and doc.groupId else None
+        for item in doc.items:
+            if item.done or (doc.ownerId != user_id and user_id not in item.assignees):
+                continue
+            tasks.append({"listId": doc.id, "listTitle": doc.title, "groupId": group_id,
+                          "groupName": names.get(group_id) if group_id else None,
+                          "itemId": item.id, "text": item.text, "dueDate": item.dueDate,
+                          "repeatDaily": item.repeatDaily, "assignees": item.assignees if group_id else [],
+                          "_order": (item.dueDate is None, item.dueDate or "", doc.ownerId != user_id,
+                                     doc.position if doc.ownerId == user_id else 0, doc.createdAt, doc.id,
+                                     item.position)})
+    tasks.sort(key=lambda task: task["_order"])
+    for task in tasks:
+        del task["_order"]
+    return tasks

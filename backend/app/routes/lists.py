@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from app import nudges, store
 from app.auth import get_current_user
 from app.envelope import forbidden, public_limit_reached, success, validation_error
+from app.notify import notify
 from app.permissions import (get_editable_list, get_list_for_editing, get_viewable_list, is_group_editor,
                              owner_filter_for)
 from app.visibility import is_admin
@@ -32,7 +33,10 @@ LIST_BODY_DOCS = {
                     "text": {"type": "string", "minLength": 1, "maxLength": 120},
                     "done": {"type": "boolean"},
                     "dueDate": {"type": "string", "format": "date", "nullable": True},
-                    "repeatDaily": {"type": "boolean"}}}},
+                    "repeatDaily": {"type": "boolean"},
+                    "assignees": {"type": "array", "items": {"type": "string"},
+                                  "description": "Group lists only: IDs of group members. Leave it out "
+                                                 "to keep the task's current assignees."}}}},
                 "notes": {"type": "array", "items": {"type": "object"},
                           "description": "BlockNote editor blocks (max 100 KB). Leave it out of a PUT "
                                          "to keep the current notes."}}},
@@ -60,6 +64,29 @@ async def check_group(owner_id: str, fields: dict) -> None:
     if fields["visibility"] == "group" and not await store.is_group_member(owner_id, fields["groupId"]):
         raise validation_error([{"field": "groupId",
                                  "message": "groupId must be a group the list's owner belongs to."}])
+
+
+async def check_assignees(fields: dict) -> None:
+    """Tasks of a group list can only be assigned to members of its group (issue #13)."""
+    if fields["visibility"] != "group":
+        return
+    group = await store.get_group(fields["groupId"], "")
+    members = set(group["memberIds"]) if group else set()
+    details = [{"field": f"items[{index}].assignees", "message": f"{assignee} isn't a member of this group."}
+               for index, item in enumerate(fields["items"])
+               for assignee in item["assignees"] or [] if assignee not in members]
+    if details:
+        raise validation_error(details)
+
+
+async def notify_new_assignees(user: dict, before: dict | None, after: dict) -> None:
+    """Tell each person newly assigned to a task (not the one who assigned themselves)."""
+    old = {item["id"]: set(item.get("assignees", [])) for item in (before or {"items": []})["items"]}
+    for item in after["items"]:
+        for assignee in item.get("assignees", []):
+            if assignee not in old.get(item["id"], set()):
+                await notify(assignee, "assignment", actor_id=user["id"], list_id=after["id"], item_id=item["id"],
+                             text=f"{user['name']} assigned you '{item['text']}' in '{after['title']}'.")
 
 
 @router.get("", summary="List your lists (all lists for admin)")
@@ -90,9 +117,11 @@ async def get_one_list(list_id: str, user: dict = Depends(get_current_user)):
 async def create_list(request: Request, user: dict = Depends(get_current_user)):
     fields = check_list_body(parse_json_object(await request.body()), replacing=False)
     await check_group(user["id"], fields)
+    await check_assignees(fields)
     if fields["visibility"] == "public" and await store.count_public(user["id"]) >= PUBLIC_LIST_LIMIT:
         raise public_limit_reached()
     new_list = await store.create_list(user["id"], fields)
+    await notify_new_assignees(user, None, new_list)
     return success(new_list, "List created successfully.", status_code=201,
                    headers={"Location": f"/api/v1/lists/{new_list['id']}"})
 
@@ -141,11 +170,14 @@ async def replace_list(list_id: str, request: Request, user: dict = Depends(get_
             and (fields["visibility"], fields["groupId"]) != ("group", existing["groupId"])):
         raise forbidden("Only the owner of a group list can change who sees it.")
     await check_group(existing["ownerId"], fields)
+    await check_assignees(fields)
     # A list that is already Public does not count against its own limit.
     if (fields["visibility"] == "public"
             and await store.count_public(existing["ownerId"], exclude_id=list_id) >= PUBLIC_LIST_LIMIT):
         raise public_limit_reached()
-    return success(await store.replace_list(list_id, fields), "List updated successfully.")
+    updated = await store.replace_list(list_id, fields)
+    await notify_new_assignees(user, existing, updated)
+    return success(updated, "List updated successfully.")
 
 
 @router.delete("/{list_id}", summary="Delete a list (owner or admin)")
