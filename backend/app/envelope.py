@@ -170,3 +170,17 @@ def file_too_large() -> ApiError:
 
 def file_not_found(file_id: str) -> ApiError:
     return ApiError(404, "FILE_NOT_FOUND", f"No file with ID {file_id} was found.")
+
+
+def task_not_missed() -> ApiError:
+    """A nudge for a task that wasn't missed yesterday or today."""
+    return ApiError(409, "TASK_NOT_MISSED", "You can only nudge about a daily task missed yesterday or today.")
+
+
+def nudge_already_sent() -> ApiError:
+    return ApiError(409, "NUDGE_ALREADY_SENT", "You've already nudged about this task today.")
+
+
+def group_not_found(group_id: str) -> ApiError:
+    """Also for a group the caller is not in: never reveal that it exists."""
+    return ApiError(404, "GROUP_NOT_FOUND", f"No group with ID {group_id} was found.")

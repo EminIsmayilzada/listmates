@@ -16,6 +16,7 @@ VISIBILITY_MESSAGE = "Visibility must be personal, network, public or group."
 LIST_ID_PATTERN = re.compile(r"^list_[0-9]+$")
 GROUP_ID_PATTERN = re.compile(r"[0-9a-f]{24}")
 ITEM_ID_PATTERN = re.compile(r"item_[0-9]+")
+USER_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")  # "user-a", "admin", "user_<hex>"
 
 
 def check_list_id(list_id: str) -> None:
@@ -169,10 +170,11 @@ def check_notes_body(body: dict) -> list[dict]:
     if details:
         raise validation_error(details)
     return notes
-ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily")  # id is optional: see app/store.py
+ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "assignees")  # id is optional: see app/store.py
+MAX_ASSIGNEES = 20
 # Fields the API shows but clients cannot change. They may be sent back (e.g. an item copied
 # from a GET) and are ignored; the server keeps its own value.
-READ_ONLY_ITEM_FIELDS = ("missedOn",)
+READ_ONLY_ITEM_FIELDS = ("missedOn", "canNudge")
 MAX_ITEMS = 50
 DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
@@ -210,13 +212,26 @@ def _check_item(item, prefix: str, details: list) -> dict | None:
     repeat_daily = item.get("repeatDaily", False)
     if type(repeat_daily) is not bool:
         details.append({"field": f"{prefix}.repeatDaily", "message": "repeatDaily must be true or false."})
+    # Group lists only (checked in check_list_body); members of the group (checked by the route).
+    # Left out: an existing item keeps its assignees.
+    assignees = item.get("assignees")
+    if assignees is not None:
+        if not isinstance(assignees, list) or not all(isinstance(value, str) and USER_ID_PATTERN.fullmatch(value)
+                                                      for value in assignees):
+            details.append({"field": f"{prefix}.assignees", "message": "assignees must be an array of user IDs."})
+        elif len(set(assignees)) > MAX_ASSIGNEES:
+            details.append({"field": f"{prefix}.assignees",
+                            "message": f"A task can have at most {MAX_ASSIGNEES} assignees."})
+        else:
+            assignees = list(dict.fromkeys(assignees))
     for field in item:
         if field not in ITEM_FIELDS and field not in READ_ONLY_ITEM_FIELDS:
             details.append({"field": f"{prefix}.{field}", "message": "Unknown field."})
 
     if len(details) > problems_before:
         return None
-    return {"id": item_id, "text": text.strip(), "done": done, "dueDate": due_date, "repeatDaily": repeat_daily}
+    return {"id": item_id, "text": text.strip(), "done": done, "dueDate": due_date, "repeatDaily": repeat_daily,
+            "assignees": assignees}
 
 
 def check_list_body(body: dict, replacing: bool) -> dict:
@@ -276,6 +291,11 @@ def check_list_body(body: dict, replacing: bool) -> dict:
             if clean is not None:
                 clean_items.append(clean)
 
+    if visibility != "group":
+        details += [{"field": f"items[{index}].assignees", "message": "Only tasks in group lists can be assigned."}
+                    for index, item in enumerate(items if isinstance(items, list) else [])
+                    if isinstance(item, dict) and item.get("assignees")]
+
     # Optional. Left out of a PUT, the list keeps its notes (None means "unchanged").
     notes = check_notes(body["notes"], details) if "notes" in body else None
 
@@ -287,7 +307,6 @@ def check_list_body(body: dict, replacing: bool) -> dict:
 
 # --- Users and profiles --------------------------------------------------------
 
-USER_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")  # "user-a", "admin", "user_<hex>"
 
 
 def check_user_id(user_id: str, field: str = "id") -> None:
@@ -414,3 +433,56 @@ def check_item_query(item_id: str | None) -> None:
     """?itemId= is optional; when sent it must look like item_1001."""
     if item_id is not None and not ITEM_ID_PATTERN.fullmatch(item_id):
         raise validation_error([{"field": "itemId", "message": "Item IDs look like item_1001."}])
+
+
+# --- Groups --------------------------------------------------------------------
+
+MAX_GROUP_NAME = 60
+MAX_GROUP_MEMBERS = 50
+
+
+def _group_name(body: dict, details: list) -> str | None:
+    name = body.get("name")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= MAX_GROUP_NAME:
+        details.append({"field": "name", "message": f"Group names have 1 to {MAX_GROUP_NAME} characters."})
+        return None
+    return name.strip()
+
+
+def _user_id_list(body: dict, field: str, details: list) -> list[str]:
+    """A list of user IDs without repeats, in the order sent. Adds problems to details."""
+    ids = body.get(field, [])
+    if not isinstance(ids, list) or not all(isinstance(value, str) and USER_ID_PATTERN.fullmatch(value)
+                                            for value in ids):
+        details.append({"field": field, "message": f"{field} must be an array of user IDs."})
+        return []
+    if len(ids) > MAX_GROUP_MEMBERS:
+        details.append({"field": field, "message": f"A group can have at most {MAX_GROUP_MEMBERS} members."})
+        return []
+    return list(dict.fromkeys(ids))
+
+
+def check_group_body(body: dict) -> dict:
+    """POST /groups: {name, memberIds}. Returns {name, memberIds}. Whether the members follow the
+    leader is checked by the route, which can ask the database."""
+    details = [{"field": key, "message": "Unknown field."} for key in body if key not in ("name", "memberIds")]
+    name = _group_name(body, details)
+    member_ids = _user_id_list(body, "memberIds", details)
+    if details:
+        raise validation_error(details)
+    return {"name": name, "memberIds": member_ids}
+
+
+def check_group_patch_body(body: dict) -> dict:
+    """PATCH /groups/{id}: any of name, addMemberIds and removeMemberIds.
+    Returns {name (or None), addMemberIds, removeMemberIds}."""
+    allowed = ("name", "addMemberIds", "removeMemberIds")
+    details = [{"field": key, "message": "Unknown field."} for key in body if key not in allowed]
+    if not any(key in body for key in allowed):
+        details.append({"field": "body", "message": "Send name, addMemberIds or removeMemberIds."})
+    name = _group_name(body, details) if "name" in body else None
+    add_ids = _user_id_list(body, "addMemberIds", details)
+    remove_ids = _user_id_list(body, "removeMemberIds", details)
+    if details:
+        raise validation_error(details)
+    return {"name": name, "addMemberIds": add_ids, "removeMemberIds": remove_ids}
