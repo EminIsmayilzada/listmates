@@ -158,3 +158,15 @@ def follow_already_exists(following: bool) -> ApiError:
 
 def comment_not_found(comment_id: str) -> ApiError:
     return ApiError(404, "COMMENT_NOT_FOUND", f"No comment with ID {comment_id} was found on this list.")
+
+
+def unsupported_file_type() -> ApiError:
+    return ApiError(400, "UNSUPPORTED_FILE_TYPE", "Only PNG, JPEG, GIF and WebP images and PDF files can be uploaded.")
+
+
+def file_too_large() -> ApiError:
+    return ApiError(413, "FILE_TOO_LARGE", "Files can be at most 10 MB.")
+
+
+def file_not_found(file_id: str) -> ApiError:
+    return ApiError(404, "FILE_NOT_FOUND", f"No file with ID {file_id} was found.")
