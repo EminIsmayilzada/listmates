@@ -39,3 +39,12 @@ def owner_filter_for(user: dict, requested_owner: str | None) -> str | None:
     if requested_owner is None or requested_owner == user["id"]:
         return user["id"]
     raise forbidden("Only administrators can filter lists by owner.")
+
+
+async def get_social_list(user: dict, list_id: str) -> dict:
+    """Return a list the user may comment on or react to: one they can see (else 404), and not
+    someone else's Personal list (403; only an admin can see one of those)."""
+    found = await get_viewable_list(user, list_id)
+    if found["visibility"] == "personal" and found["ownerId"] != user["id"]:
+        raise forbidden("Personal lists can't get comments or reactions from other people.")
+    return found

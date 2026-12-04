@@ -1,4 +1,6 @@
 fastapi==0.162.7
+# opentelemetry-api 1.46 breaks FastAPI 0.162.7's telemetry (TypeError in get_logger); keep 1.45.x
+opentelemetry-api==1.45.2
 uvicorn==0.54.0
 # MongoDB (Beanie 2.x breaks mongomock-motor, so stay on 1.30.0)
 beanie==1.30.0
@@ -9,6 +11,8 @@ tzdata==2026.6  # Asia/Baku timezone on Windows and slim Linux images
 # Google sign-in: HTTP calls to Google (also used by FastAPI's TestClient) and the login cookie's JWT
 httpx2==2.16.0
 pyjwt==2.15.1
+# file uploads (multipart/form-data, POST /files)
+python-multipart==0.0.34
 # for the automated tests
 pytest==9.2.0
 mongomock-motor==0.0.36

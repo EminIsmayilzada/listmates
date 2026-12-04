@@ -87,6 +87,11 @@ def user_not_found(user_id: str) -> ApiError:
     return ApiError(404, "USER_NOT_FOUND", f"No user with ID {user_id} was found.")
 
 
+def notification_not_found(notification_id: str) -> ApiError:
+    """Also for another user's notification: never reveal that it exists."""
+    return ApiError(404, "NOTIFICATION_NOT_FOUND", f"No notification with ID {notification_id} was found.")
+
+
 def report_not_found(month: str) -> ApiError:
     return ApiError(404, "REPORT_NOT_FOUND", f"You have no report for {month}.")
 
@@ -129,3 +134,39 @@ def reminder_already_sent(name: str) -> ApiError:
 def public_limit_reached() -> ApiError:
     return ApiError(409, "PUBLIC_LIST_LIMIT_REACHED",
                     "You already have 4 Public lists. Make one of them Network or Personal first.")
+
+
+def follow_not_found(user_id: str) -> ApiError:
+    """DELETE /users/{id}/follow when you neither follow nor asked to follow them."""
+    return ApiError(404, "FOLLOW_NOT_FOUND", f"You don't follow user {user_id} and have no request to them.")
+
+
+def follow_request_not_found(user_id: str) -> ApiError:
+    """Accept or decline when user_id has no pending request to you."""
+    return ApiError(404, "FOLLOW_REQUEST_NOT_FOUND", f"User {user_id} has no pending follow request to you.")
+
+
+def cannot_follow_yourself() -> ApiError:
+    return ApiError(409, "CANNOT_FOLLOW_YOURSELF", "You can't follow yourself.")
+
+
+def follow_already_exists(following: bool) -> ApiError:
+    """POST /users/{id}/follow when you already follow them or already asked."""
+    message = "You already follow this user." if following else "You already asked to follow this user."
+    return ApiError(409, "FOLLOW_ALREADY_EXISTS", message)
+
+
+def comment_not_found(comment_id: str) -> ApiError:
+    return ApiError(404, "COMMENT_NOT_FOUND", f"No comment with ID {comment_id} was found on this list.")
+
+
+def unsupported_file_type() -> ApiError:
+    return ApiError(400, "UNSUPPORTED_FILE_TYPE", "Only PNG, JPEG, GIF and WebP images and PDF files can be uploaded.")
+
+
+def file_too_large() -> ApiError:
+    return ApiError(413, "FILE_TOO_LARGE", "Files can be at most 10 MB.")
+
+
+def file_not_found(file_id: str) -> ApiError:
+    return ApiError(404, "FILE_NOT_FOUND", f"No file with ID {file_id} was found.")

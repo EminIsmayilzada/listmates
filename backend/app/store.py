@@ -3,14 +3,15 @@
 The endpoints only talk to these functions, and they get back plain dicts that
 look exactly like the API JSON (docs/API.md, section 7). Every function is async.
 """
+import re
 from datetime import date, datetime, timezone
 
 from beanie import PydanticObjectId
 from pymongo.errors import DuplicateKeyError
 
 from app.mock_data import USERS, seed_lists
-from app.models import (ActivityEvent, Counter, Follow, Group, Item, Notification, Puzzle, PuzzleResult,
-                        Report, TodoList, User, next_item_ids, next_list_id)
+from app.models import (ActivityEvent, Comment, Counter, Follow, Group, Item, Notification, Nudge, Puzzle,
+                        PuzzleResult, Reaction, Report, TodoList, User, next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
 from app.models.puzzle import PuzzleKind
@@ -25,7 +26,7 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "missedOn")
 async def reset() -> None:
     """Empty the collections the tests write to, then load the seed data. Used by the tests."""
     for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report, Puzzle, PuzzleResult,
-                  Notification):
+                  Notification, Comment, Reaction, Nudge):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -256,7 +257,10 @@ async def reset_daily_items(missed_day: date, missed_at: datetime) -> None:
 
 
 async def delete_list(list_id: str) -> None:
+    """Delete the list with its comments and reactions."""
     await TodoList.find({"_id": list_id}).delete()
+    await Comment.get_motor_collection().delete_many({"listId": list_id})
+    await Reaction.get_motor_collection().delete_many({"listId": list_id})
 
 
 async def count_public(owner_id: str, exclude_id: str | None = None) -> int:
@@ -438,6 +442,77 @@ async def reminded_user_ids(actor_id: str, start: datetime, end: datetime) -> se
     return set(ids)
 
 
+def link_for(doc: Notification) -> str | None:
+    """Where clicking the notification goes: a frontend path, or the meeting's https link.
+    None when there is nothing to open (e.g. the list was not saved on it)."""
+    if doc.type == "meeting" and doc.url and doc.url.startswith("https://"):
+        return doc.url
+    if doc.listId:
+        return f"/lists/{doc.listId}" + (f"?item={doc.itemId}" if doc.itemId else "")
+    if doc.type == "follow_request":
+        return "/profile?tab=requests"
+    if doc.type == "follow_accepted" and doc.actorId:
+        return f"/users/{doc.actorId}"
+    if doc.type == "game_reminder":
+        return "/game"
+    if doc.type in ("group_added", "meeting"):
+        return f"/groups/{doc.groupId}" if doc.groupId else "/groups"
+    if doc.type in ("nudge", "assignment"):
+        return "/tasks"
+    return None
+
+
+def _notification_to_api(doc: Notification, actors: dict[str, User]) -> dict:
+    actor = actors.get(doc.actorId) if doc.actorId else None
+    return {
+        "id": str(doc.id), "type": doc.type, "text": doc.text, "read": doc.read,
+        "actor": None if actor is None else {"id": actor.id, "name": actor.name, "avatarUrl": actor.avatarUrl},
+        "listId": doc.listId, "itemId": doc.itemId, "groupId": doc.groupId,
+        "link": link_for(doc), "createdAt": _format_time(doc.createdAt),
+    }
+
+
+async def _actors_of(docs: list[Notification]) -> dict[str, User]:
+    ids = list({doc.actorId for doc in docs if doc.actorId})
+    if not ids:
+        return {}
+    return {user.id: user for user in await User.find({"_id": {"$in": ids}}).to_list()}
+
+
+async def find_notifications(user_id: str, page: int, per_page: int) -> tuple[list[dict], int]:
+    """One page of the user's notifications, newest first, and how many they have in all.
+    A deleted actor shows as actor null."""
+    total = await Notification.find(Notification.userId == user_id).count()
+    docs = await (Notification.find(Notification.userId == user_id)
+                  .sort([("createdAt", -1), ("_id", -1)])
+                  .skip((page - 1) * per_page).limit(per_page).to_list())
+    actors = await _actors_of(docs)
+    return [_notification_to_api(doc, actors) for doc in docs], total
+
+
+async def count_unread_notifications(user_id: str) -> int:
+    return await Notification.find(Notification.userId == user_id, Notification.read == False).count()  # noqa: E712
+
+
+async def mark_notification_read(user_id: str, notification_id: str) -> dict | None:
+    """Mark one of the user's notifications read and return it. None if it is not theirs (or
+    does not exist). Marking it again changes nothing."""
+    doc = await Notification.find_one({"_id": PydanticObjectId(notification_id), "userId": user_id})
+    if doc is None:
+        return None
+    if not doc.read:
+        await Notification.get_motor_collection().update_one({"_id": doc.id}, {"$set": {"read": True}})
+        doc.read = True
+    return _notification_to_api(doc, await _actors_of([doc]))
+
+
+async def mark_all_notifications_read(user_id: str) -> int:
+    """Mark all the user's unread notifications read. Returns how many changed."""
+    outcome = await Notification.get_motor_collection().update_many(
+        {"userId": user_id, "read": False}, {"$set": {"read": True}})
+    return outcome.modified_count
+
+
 # --- Today's tasks -----------------------------------------------------------
 
 async def todays_tasks(user_id: str, day: str) -> list[dict]:
@@ -522,3 +597,220 @@ async def save_google_user(google_sub: str, email: str, name: str, avatar_url: s
     doc.updatedAt = utcnow()
     await doc.save()
     return _own_user_to_api(doc)
+
+
+# --- Profiles ----------------------------------------------------------------
+
+def person_to_api(doc: User | None) -> dict | None:
+    """The few public facts shown next to someone's name: id, name and avatar. None for a deleted
+    user. Never their email or Google tokens."""
+    return None if doc is None else {"id": doc.id, "name": doc.name, "avatarUrl": doc.avatarUrl}
+
+
+async def people_by_id(user_ids) -> dict[str, dict]:
+    """{user ID: person_to_api(...)} for these IDs, in one query. Unknown IDs are left out."""
+    ids = list({user_id for user_id in user_ids if user_id})
+    if not ids:
+        return {}
+    return {doc.id: person_to_api(doc) for doc in await User.find({"_id": {"$in": ids}}).to_list()}
+
+
+async def user_exists(user_id: str) -> bool:
+    return await User.find_one({"_id": user_id}) is not None
+
+
+async def follow_statuses(viewer_id: str, user_ids: list[str]) -> dict[str, str]:
+    """{user ID: "pending" | "following"} for the people in user_ids the viewer asked to follow.
+    Missing IDs mean "none"."""
+    found = await Follow.find({"followerId": viewer_id, "followingId": {"$in": user_ids}}).to_list()
+    return {follow.followingId: "following" if follow.status == "accepted" else "pending" for follow in found}
+
+
+async def get_profile(user_id: str, viewer_id: str) -> dict | None:
+    """A user's public profile as viewer_id sees it, or None if there is no such user.
+
+    followStatus is the viewer's follow of this user: none, pending or following.
+    """
+    doc = await User.get(user_id)
+    if doc is None:
+        return None
+    statuses = await follow_statuses(viewer_id, [user_id])
+    return {
+        **person_to_api(doc), "bio": doc.bio, "socialLinks": doc.socialLinks,
+        "followerCount": await Follow.find({"followingId": user_id, "status": "accepted"}).count(),
+        "followingCount": await Follow.find({"followerId": user_id, "status": "accepted"}).count(),
+        "followStatus": statuses.get(user_id, "none"),
+        "isMe": user_id == viewer_id,
+    }
+
+
+async def public_lists_of(user_id: str, limit: int) -> list[dict]:
+    """The user's Public lists in their dashboard order, at most `limit`."""
+    found = await (TodoList.find({"ownerId": user_id, "visibility": "public"})
+                   .sort("+position", "+createdAt", "+_id").limit(limit).to_list())
+    return [_to_api(doc) for doc in found]
+
+
+async def search_users(text: str, viewer_id: str, limit: int) -> list[dict]:
+    """People whose name contains `text` (any case), by name, at most `limit`, without the viewer.
+    Each with the viewer's followStatus."""
+    found = await (User.find({"name": {"$regex": re.escape(text), "$options": "i"}, "_id": {"$ne": viewer_id}})
+                   .sort("+name", "+_id").limit(limit).to_list())
+    statuses = await follow_statuses(viewer_id, [doc.id for doc in found])
+    return [{**person_to_api(doc), "followStatus": statuses.get(doc.id, "none")} for doc in found]
+
+
+async def update_profile(user_id: str, fields: dict) -> dict:
+    """Save the fields from check_profile_body (bio, socialLinks, emailOptOut) and return the
+    user's own account."""
+    await User.get_motor_collection().update_one({"_id": user_id},
+                                                 {"$set": {**fields, "updatedAt": utcnow()}})
+    return await get_user(user_id)
+
+
+# --- Follows -----------------------------------------------------------------
+
+async def get_follow_status(follower_id: str, following_id: str) -> str:
+    """none, pending or following."""
+    return (await follow_statuses(follower_id, [following_id])).get(following_id, "none")
+
+
+async def create_follow_request(follower_id: str, following_id: str) -> bool:
+    """Save a pending request. False if one (pending or accepted) already exists; the unique index
+    on (followerId, followingId) keeps two requests sent at once from making two."""
+    try:
+        await Follow(followerId=follower_id, followingId=following_id).insert()
+    except DuplicateKeyError:
+        return False
+    return True
+
+
+async def delete_follow(follower_id: str, following_id: str) -> bool:
+    """Cancel a pending request or unfollow. False if there was nothing to delete."""
+    outcome = await Follow.get_motor_collection().delete_one(
+        {"followerId": follower_id, "followingId": following_id})
+    return outcome.deleted_count == 1
+
+
+async def accept_follow_request(follower_id: str, user_id: str) -> bool:
+    """Accept follower_id's pending request to user_id. False if there is no pending request."""
+    outcome = await Follow.get_motor_collection().update_one(
+        {"followerId": follower_id, "followingId": user_id, "status": "pending"},
+        {"$set": {"status": "accepted", "acceptedAt": utcnow()}})
+    return outcome.modified_count == 1
+
+
+async def decline_follow_request(follower_id: str, user_id: str) -> bool:
+    """Delete follower_id's pending request to user_id (they may ask again). False if none."""
+    outcome = await Follow.get_motor_collection().delete_one(
+        {"followerId": follower_id, "followingId": user_id, "status": "pending"})
+    return outcome.deleted_count == 1
+
+
+async def _people_from_follows(follows: list[Follow], id_field: str, time_field: str) -> list[dict]:
+    """Each follow's person (from id_field) with `since` (time_field, or createdAt if unset).
+    Follows of deleted users are left out."""
+    people = await people_by_id(getattr(follow, id_field) for follow in follows)
+    return [{**people[getattr(follow, id_field)],
+             "since": _format_time(getattr(follow, time_field) or follow.createdAt)}
+            for follow in follows if getattr(follow, id_field) in people]
+
+
+async def pending_follow_requests(user_id: str) -> list[dict]:
+    """People waiting for user_id to accept them, newest request first; `since` is when they asked."""
+    found = await Follow.find({"followingId": user_id, "status": "pending"}).sort("-createdAt", "-_id").to_list()
+    return await _people_from_follows(found, "followerId", "createdAt")
+
+
+async def followers_of(user_id: str) -> list[dict]:
+    """The people who follow user_id (accepted), newest first; `since` is when it was accepted."""
+    found = await Follow.find({"followingId": user_id, "status": "accepted"}).sort("-acceptedAt", "-_id").to_list()
+    return await _people_from_follows(found, "followerId", "acceptedAt")
+
+
+async def following_of(user_id: str) -> list[dict]:
+    """The people user_id follows (accepted), newest first."""
+    found = await Follow.find({"followerId": user_id, "status": "accepted"}).sort("-acceptedAt", "-_id").to_list()
+    return await _people_from_follows(found, "followingId", "acceptedAt")
+
+
+# --- Friends feed ------------------------------------------------------------
+
+async def find_feed(user_id: str, page: int, per_page: int) -> tuple[list[dict], int]:
+    """One page of the Public and Network lists of the people user_id follows (accepted), most
+    recently updated first, each with its owner; and how many there are in all."""
+    query = {"ownerId": {"$in": await following_ids(user_id)}, "visibility": {"$in": ["public", "network"]}}
+    total = await TodoList.find(query).count()
+    docs = await (TodoList.find(query).sort("-updatedAt", "-_id")
+                  .skip((page - 1) * per_page).limit(per_page).to_list())
+    owners = await people_by_id(doc.ownerId for doc in docs)
+    return [{**_to_api(doc), "owner": owners.get(doc.ownerId)} for doc in docs], total
+
+
+# --- Comments ----------------------------------------------------------------
+
+def _comment_to_api(doc: Comment, authors: dict[str, dict]) -> dict:
+    """A comment with its author (null if the account was deleted)."""
+    return {"id": str(doc.id), "listId": doc.listId, "itemId": doc.itemId, "text": doc.text,
+            "author": authors.get(doc.authorId), "createdAt": _format_time(doc.createdAt)}
+
+
+async def find_comments(list_id: str) -> list[dict]:
+    """The list's comments, oldest first."""
+    docs = await Comment.find({"listId": list_id}).sort("+createdAt", "+_id").to_list()
+    authors = await people_by_id(doc.authorId for doc in docs)
+    return [_comment_to_api(doc, authors) for doc in docs]
+
+
+async def add_comment(list_id: str, author_id: str, text: str, item_id: str | None) -> dict:
+    doc = Comment(listId=list_id, itemId=item_id, authorId=author_id, text=text)
+    await doc.insert()
+    return _comment_to_api(doc, await people_by_id([author_id]))
+
+
+async def get_comment(list_id: str, comment_id: str) -> dict | None:
+    """The comment if it is on this list, else None. Returns authorId too, for permission checks."""
+    doc = await Comment.find_one({"_id": PydanticObjectId(comment_id), "listId": list_id})
+    if doc is None:
+        return None
+    return {**_comment_to_api(doc, await people_by_id([doc.authorId])), "authorId": doc.authorId}
+
+
+async def delete_comment(comment_id: str) -> None:
+    await Comment.get_motor_collection().delete_one({"_id": PydanticObjectId(comment_id)})
+
+
+# --- Reactions ---------------------------------------------------------------
+
+async def add_reaction(list_id: str, item_id: str | None, user_id: str, emoji: str) -> bool:
+    """Save the user's emoji on the list (item_id None) or on one of its items. False if they had
+    already added it; the unique index keeps two requests sent at once from saving it twice."""
+    try:
+        await Reaction(listId=list_id, itemId=item_id, userId=user_id, emoji=emoji).insert()
+    except DuplicateKeyError:
+        return False
+    return True
+
+
+async def remove_reaction(list_id: str, item_id: str | None, user_id: str, emoji: str) -> bool:
+    """False if the user had not added it."""
+    outcome = await Reaction.get_motor_collection().delete_one(
+        {"listId": list_id, "itemId": item_id, "userId": user_id, "emoji": emoji})
+    return outcome.deleted_count == 1
+
+
+async def reaction_counts(list_id: str, viewer_id: str, emoji_order: tuple[str, ...]) -> dict:
+    """{"list": [...], "items": {itemId: [...]}} where each [...] is [{emoji, count, reacted}] for
+    the emojis used at least once, in emoji_order. reacted: the viewer added it."""
+    counts: dict[str | None, dict[str, list]] = {}
+    for doc in await Reaction.find({"listId": list_id}).to_list():
+        entry = counts.setdefault(doc.itemId, {}).setdefault(doc.emoji, [0, False])
+        entry[0] += 1
+        entry[1] = entry[1] or doc.userId == viewer_id
+
+    def summary(target: dict[str, list]) -> list[dict]:
+        return [{"emoji": emoji, "count": target[emoji][0], "reacted": target[emoji][1]}
+                for emoji in emoji_order if emoji in target]
+
+    return {"list": summary(counts.get(None, {})),
+            "items": {item_id: summary(target) for item_id, target in counts.items() if item_id is not None}}

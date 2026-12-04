@@ -10,7 +10,8 @@ from app import store
 from app.config import settings
 from app.db import close_db, init_db
 from app.handlers import register_exception_handlers
-from app.routes import ai, auth, games, greeting, health, lists, reports, tasks
+from app.routes import (ai, auth, feed, files, games, greeting, health, lists, notifications, reports, social,
+                        tasks, users)
 from app.scheduler import start_scheduler, stop_scheduler
 
 
@@ -45,3 +46,8 @@ app.include_router(ai.router)
 app.include_router(reports.router)
 app.include_router(games.router)
 app.include_router(tasks.router)
+app.include_router(notifications.router)
+app.include_router(users.router)
+app.include_router(feed.router)
+app.include_router(social.router)
+app.include_router(files.router)
