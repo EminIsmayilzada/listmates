@@ -438,6 +438,77 @@ async def reminded_user_ids(actor_id: str, start: datetime, end: datetime) -> se
     return set(ids)
 
 
+def link_for(doc: Notification) -> str | None:
+    """Where clicking the notification goes: a frontend path, or the meeting's https link.
+    None when there is nothing to open (e.g. the list was not saved on it)."""
+    if doc.type == "meeting" and doc.url and doc.url.startswith("https://"):
+        return doc.url
+    if doc.listId:
+        return f"/lists/{doc.listId}" + (f"?item={doc.itemId}" if doc.itemId else "")
+    if doc.type == "follow_request":
+        return "/profile?tab=requests"
+    if doc.type == "follow_accepted" and doc.actorId:
+        return f"/users/{doc.actorId}"
+    if doc.type == "game_reminder":
+        return "/game"
+    if doc.type in ("group_added", "meeting"):
+        return f"/groups/{doc.groupId}" if doc.groupId else "/groups"
+    if doc.type in ("nudge", "assignment"):
+        return "/tasks"
+    return None
+
+
+def _notification_to_api(doc: Notification, actors: dict[str, User]) -> dict:
+    actor = actors.get(doc.actorId) if doc.actorId else None
+    return {
+        "id": str(doc.id), "type": doc.type, "text": doc.text, "read": doc.read,
+        "actor": None if actor is None else {"id": actor.id, "name": actor.name, "avatarUrl": actor.avatarUrl},
+        "listId": doc.listId, "itemId": doc.itemId, "groupId": doc.groupId,
+        "link": link_for(doc), "createdAt": _format_time(doc.createdAt),
+    }
+
+
+async def _actors_of(docs: list[Notification]) -> dict[str, User]:
+    ids = list({doc.actorId for doc in docs if doc.actorId})
+    if not ids:
+        return {}
+    return {user.id: user for user in await User.find({"_id": {"$in": ids}}).to_list()}
+
+
+async def find_notifications(user_id: str, page: int, per_page: int) -> tuple[list[dict], int]:
+    """One page of the user's notifications, newest first, and how many they have in all.
+    A deleted actor shows as actor null."""
+    total = await Notification.find(Notification.userId == user_id).count()
+    docs = await (Notification.find(Notification.userId == user_id)
+                  .sort([("createdAt", -1), ("_id", -1)])
+                  .skip((page - 1) * per_page).limit(per_page).to_list())
+    actors = await _actors_of(docs)
+    return [_notification_to_api(doc, actors) for doc in docs], total
+
+
+async def count_unread_notifications(user_id: str) -> int:
+    return await Notification.find(Notification.userId == user_id, Notification.read == False).count()  # noqa: E712
+
+
+async def mark_notification_read(user_id: str, notification_id: str) -> dict | None:
+    """Mark one of the user's notifications read and return it. None if it is not theirs (or
+    does not exist). Marking it again changes nothing."""
+    doc = await Notification.find_one({"_id": PydanticObjectId(notification_id), "userId": user_id})
+    if doc is None:
+        return None
+    if not doc.read:
+        await Notification.get_motor_collection().update_one({"_id": doc.id}, {"$set": {"read": True}})
+        doc.read = True
+    return _notification_to_api(doc, await _actors_of([doc]))
+
+
+async def mark_all_notifications_read(user_id: str) -> int:
+    """Mark all the user's unread notifications read. Returns how many changed."""
+    outcome = await Notification.get_motor_collection().update_many(
+        {"userId": user_id, "read": False}, {"$set": {"read": True}})
+    return outcome.modified_count
+
+
 # --- Today's tasks -----------------------------------------------------------
 
 async def todays_tasks(user_id: str, day: str) -> list[dict]:

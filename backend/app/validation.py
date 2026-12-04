@@ -81,6 +81,29 @@ def _whole_number(value: str | None, default: int) -> int | None:
     return int(value) if re.fullmatch(r"[0-9]+", value) else None
 
 
+def check_page_query(page: str | None, per_page: str | None, default_per_page: int = 10) -> tuple[int, int]:
+    """Check ?page= and ?perPage= (1-50). Returns (page, perPage)."""
+    details = []
+    page_number = _whole_number(page, default=1)
+    if page_number is None or page_number < 1:
+        details.append({"field": "page", "message": "Page must be a whole number of 1 or more."})
+    per_page_number = _whole_number(per_page, default=default_per_page)
+    if per_page_number is None or not 1 <= per_page_number <= 50:
+        details.append({"field": "perPage", "message": "perPage must be between 1 and 50."})
+    if details:
+        raise validation_error(details)
+    return page_number, per_page_number
+
+
+NOTIFICATION_ID_PATTERN = re.compile(r"[0-9a-f]{24}")
+
+
+def check_notification_id(notification_id: str) -> None:
+    if not NOTIFICATION_ID_PATTERN.fullmatch(notification_id):
+        raise validation_error([{"field": "id",
+                                 "message": "Notification IDs are 24 hexadecimal characters."}])
+
+
 def check_list_query(page: str | None, per_page: str | None,
                      visibility: str | None) -> tuple[int, int, str | None]:
     """Check the query parameters of GET /lists. Returns (page, perPage, visibility)."""

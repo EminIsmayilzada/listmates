@@ -87,6 +87,11 @@ def user_not_found(user_id: str) -> ApiError:
     return ApiError(404, "USER_NOT_FOUND", f"No user with ID {user_id} was found.")
 
 
+def notification_not_found(notification_id: str) -> ApiError:
+    """Also for another user's notification: never reveal that it exists."""
+    return ApiError(404, "NOTIFICATION_NOT_FOUND", f"No notification with ID {notification_id} was found.")
+
+
 def report_not_found(month: str) -> ApiError:
     return ApiError(404, "REPORT_NOT_FOUND", f"You have no report for {month}.")
 
