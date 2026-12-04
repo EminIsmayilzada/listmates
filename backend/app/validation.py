@@ -392,3 +392,25 @@ def check_comment_body(body: dict) -> dict:
     if details:
         raise validation_error(details)
     return {"text": text.strip(), "itemId": item_id}
+
+
+# --- Reactions -----------------------------------------------------------------
+
+REACTION_EMOJIS = ("👍", "❤️", "🔥", "👏", "😂", "💪")
+# A heart sent without its variation selector (U+FE0F) is still the heart.
+EMOJI_ALIASES = {"❤": "❤️"}
+
+
+def check_emoji(emoji: str) -> str:
+    """One of the reaction emojis. Returns it in its stored form."""
+    emoji = EMOJI_ALIASES.get(emoji, emoji)
+    if emoji not in REACTION_EMOJIS:
+        raise validation_error([{"field": "emoji",
+                                 "message": "Reactions can be " + " ".join(REACTION_EMOJIS) + "."}])
+    return emoji
+
+
+def check_item_query(item_id: str | None) -> None:
+    """?itemId= is optional; when sent it must look like item_1001."""
+    if item_id is not None and not ITEM_ID_PATTERN.fullmatch(item_id):
+        raise validation_error([{"field": "itemId", "message": "Item IDs look like item_1001."}])

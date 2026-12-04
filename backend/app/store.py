@@ -778,3 +778,39 @@ async def get_comment(list_id: str, comment_id: str) -> dict | None:
 
 async def delete_comment(comment_id: str) -> None:
     await Comment.get_motor_collection().delete_one({"_id": PydanticObjectId(comment_id)})
+
+
+# --- Reactions ---------------------------------------------------------------
+
+async def add_reaction(list_id: str, item_id: str | None, user_id: str, emoji: str) -> bool:
+    """Save the user's emoji on the list (item_id None) or on one of its items. False if they had
+    already added it; the unique index keeps two requests sent at once from saving it twice."""
+    try:
+        await Reaction(listId=list_id, itemId=item_id, userId=user_id, emoji=emoji).insert()
+    except DuplicateKeyError:
+        return False
+    return True
+
+
+async def remove_reaction(list_id: str, item_id: str | None, user_id: str, emoji: str) -> bool:
+    """False if the user had not added it."""
+    outcome = await Reaction.get_motor_collection().delete_one(
+        {"listId": list_id, "itemId": item_id, "userId": user_id, "emoji": emoji})
+    return outcome.deleted_count == 1
+
+
+async def reaction_counts(list_id: str, viewer_id: str, emoji_order: tuple[str, ...]) -> dict:
+    """{"list": [...], "items": {itemId: [...]}} where each [...] is [{emoji, count, reacted}] for
+    the emojis used at least once, in emoji_order. reacted: the viewer added it."""
+    counts: dict[str | None, dict[str, list]] = {}
+    for doc in await Reaction.find({"listId": list_id}).to_list():
+        entry = counts.setdefault(doc.itemId, {}).setdefault(doc.emoji, [0, False])
+        entry[0] += 1
+        entry[1] = entry[1] or doc.userId == viewer_id
+
+    def summary(target: dict[str, list]) -> list[dict]:
+        return [{"emoji": emoji, "count": target[emoji][0], "reacted": target[emoji][1]}
+                for emoji in emoji_order if emoji in target]
+
+    return {"list": summary(counts.get(None, {})),
+            "items": {item_id: summary(target) for item_id, target in counts.items() if item_id is not None}}
