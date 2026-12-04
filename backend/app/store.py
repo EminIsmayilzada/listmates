@@ -3,6 +3,7 @@
 The endpoints only talk to these functions, and they get back plain dicts that
 look exactly like the API JSON (docs/API.md, section 7). Every function is async.
 """
+import re
 from datetime import date, datetime, timezone
 
 from beanie import PydanticObjectId
@@ -593,3 +594,72 @@ async def save_google_user(google_sub: str, email: str, name: str, avatar_url: s
     doc.updatedAt = utcnow()
     await doc.save()
     return _own_user_to_api(doc)
+
+
+# --- Profiles ----------------------------------------------------------------
+
+def person_to_api(doc: User | None) -> dict | None:
+    """The few public facts shown next to someone's name: id, name and avatar. None for a deleted
+    user. Never their email or Google tokens."""
+    return None if doc is None else {"id": doc.id, "name": doc.name, "avatarUrl": doc.avatarUrl}
+
+
+async def people_by_id(user_ids) -> dict[str, dict]:
+    """{user ID: person_to_api(...)} for these IDs, in one query. Unknown IDs are left out."""
+    ids = list({user_id for user_id in user_ids if user_id})
+    if not ids:
+        return {}
+    return {doc.id: person_to_api(doc) for doc in await User.find({"_id": {"$in": ids}}).to_list()}
+
+
+async def user_exists(user_id: str) -> bool:
+    return await User.find_one({"_id": user_id}) is not None
+
+
+async def follow_statuses(viewer_id: str, user_ids: list[str]) -> dict[str, str]:
+    """{user ID: "pending" | "following"} for the people in user_ids the viewer asked to follow.
+    Missing IDs mean "none"."""
+    found = await Follow.find({"followerId": viewer_id, "followingId": {"$in": user_ids}}).to_list()
+    return {follow.followingId: "following" if follow.status == "accepted" else "pending" for follow in found}
+
+
+async def get_profile(user_id: str, viewer_id: str) -> dict | None:
+    """A user's public profile as viewer_id sees it, or None if there is no such user.
+
+    followStatus is the viewer's follow of this user: none, pending or following.
+    """
+    doc = await User.get(user_id)
+    if doc is None:
+        return None
+    statuses = await follow_statuses(viewer_id, [user_id])
+    return {
+        **person_to_api(doc), "bio": doc.bio, "socialLinks": doc.socialLinks,
+        "followerCount": await Follow.find({"followingId": user_id, "status": "accepted"}).count(),
+        "followingCount": await Follow.find({"followerId": user_id, "status": "accepted"}).count(),
+        "followStatus": statuses.get(user_id, "none"),
+        "isMe": user_id == viewer_id,
+    }
+
+
+async def public_lists_of(user_id: str, limit: int) -> list[dict]:
+    """The user's Public lists in their dashboard order, at most `limit`."""
+    found = await (TodoList.find({"ownerId": user_id, "visibility": "public"})
+                   .sort("+position", "+createdAt", "+_id").limit(limit).to_list())
+    return [_to_api(doc) for doc in found]
+
+
+async def search_users(text: str, viewer_id: str, limit: int) -> list[dict]:
+    """People whose name contains `text` (any case), by name, at most `limit`, without the viewer.
+    Each with the viewer's followStatus."""
+    found = await (User.find({"name": {"$regex": re.escape(text), "$options": "i"}, "_id": {"$ne": viewer_id}})
+                   .sort("+name", "+_id").limit(limit).to_list())
+    statuses = await follow_statuses(viewer_id, [doc.id for doc in found])
+    return [{**person_to_api(doc), "followStatus": statuses.get(doc.id, "none")} for doc in found]
+
+
+async def update_profile(user_id: str, fields: dict) -> dict:
+    """Save the fields from check_profile_body (bio, socialLinks, emailOptOut) and return the
+    user's own account."""
+    await User.get_motor_collection().update_one({"_id": user_id},
+                                                 {"$set": {**fields, "updatedAt": utcnow()}})
+    return await get_user(user_id)

@@ -6,6 +6,7 @@ so the client can mark every wrong field at once.
 import json
 import re
 from datetime import date
+from urllib.parse import urlparse
 
 from app.envelope import invalid_json, validation_error
 from app.games import words
@@ -282,3 +283,85 @@ def check_list_body(body: dict, replacing: bool) -> dict:
         raise validation_error(details)
     return {"title": title.strip(), "description": description.strip(),
             "visibility": visibility, "groupId": group_id, "items": clean_items, "notes": notes}
+
+
+# --- Users and profiles --------------------------------------------------------
+
+USER_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")  # "user-a", "admin", "user_<hex>"
+
+
+def check_user_id(user_id: str, field: str = "id") -> None:
+    if not USER_ID_PATTERN.fullmatch(user_id):
+        raise validation_error([{"field": field, "message": "User IDs look like user-a or user_<24 hex>."}])
+
+
+MAX_SEARCH_LENGTH = 50
+
+
+def check_search_query(search: str | None) -> str:
+    """?search= of GET /users: 1-50 characters after trimming. Returns it trimmed."""
+    text = (search or "").strip()
+    if not 1 <= len(text) <= MAX_SEARCH_LENGTH:
+        raise validation_error([{"field": "search",
+                                 "message": f"search must contain 1 to {MAX_SEARCH_LENGTH} characters."}])
+    return text
+
+
+PROFILE_FIELDS = ("bio", "socialLinks", "emailOptOut")
+SOCIAL_LINK_KEYS = ("instagram", "tiktok", "facebook", "website")
+MAX_BIO_LENGTH = 160
+MAX_URL_LENGTH = 300
+
+
+def is_https_url(value) -> bool:
+    if not isinstance(value, str) or len(value) > MAX_URL_LENGTH or any(ch.isspace() for ch in value):
+        return False
+    parsed = urlparse(value)
+    return parsed.scheme == "https" and bool(parsed.netloc)
+
+
+def check_profile_body(body: dict) -> dict:
+    """The body of PATCH /me: any of bio (max 160), socialLinks and emailOptOut.
+
+    socialLinks replaces all the links: an object with instagram, tiktok, facebook and/or website,
+    each an https URL; an empty string or null removes that link. Returns only the fields sent.
+    """
+    details = [{"field": name, "message": "Unknown field."} for name in body if name not in PROFILE_FIELDS]
+    fields: dict = {}
+    if not any(name in body for name in PROFILE_FIELDS):
+        details.append({"field": "body", "message": "Send at least one of bio, socialLinks or emailOptOut."})
+
+    if "bio" in body:
+        bio = body["bio"] if body["bio"] is not None else ""
+        if not isinstance(bio, str) or len(bio.strip()) > MAX_BIO_LENGTH:
+            details.append({"field": "bio", "message": f"bio must be text of at most {MAX_BIO_LENGTH} characters."})
+        else:
+            fields["bio"] = bio.strip()
+
+    if "socialLinks" in body:
+        links = body["socialLinks"] if body["socialLinks"] is not None else {}
+        if not isinstance(links, dict):
+            details.append({"field": "socialLinks", "message": "socialLinks must be an object."})
+        else:
+            clean = {}
+            for key, value in links.items():
+                if key not in SOCIAL_LINK_KEYS:
+                    details.append({"field": f"socialLinks.{key}",
+                                    "message": "Links can be instagram, tiktok, facebook or website."})
+                elif value is None or value == "":
+                    continue
+                elif not is_https_url(value):
+                    details.append({"field": f"socialLinks.{key}", "message": "Links must be https:// URLs."})
+                else:
+                    clean[key] = value
+            fields["socialLinks"] = clean
+
+    if "emailOptOut" in body:
+        if type(body["emailOptOut"]) is not bool:
+            details.append({"field": "emailOptOut", "message": "emailOptOut must be true or false."})
+        else:
+            fields["emailOptOut"] = body["emailOptOut"]
+
+    if details:
+        raise validation_error(details)
+    return fields
