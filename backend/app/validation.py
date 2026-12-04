@@ -365,3 +365,30 @@ def check_profile_body(body: dict) -> dict:
     if details:
         raise validation_error(details)
     return fields
+
+
+# --- Comments ------------------------------------------------------------------
+
+OBJECT_ID_PATTERN = re.compile(r"[0-9a-f]{24}")
+MAX_COMMENT_LENGTH = 500
+
+
+def check_object_id(value: str, field: str, name: str) -> None:
+    """IDs made by MongoDB (comments, groups, files): 24 hexadecimal characters."""
+    if not OBJECT_ID_PATTERN.fullmatch(value):
+        raise validation_error([{"field": field, "message": f"{name} IDs are 24 hexadecimal characters."}])
+
+
+def check_comment_body(body: dict) -> dict:
+    """The body of POST /lists/{id}/comments: {"text": 1-500 characters, "itemId"?: a task of the list}.
+    Returns {text (trimmed), itemId (or None)}."""
+    details = [{"field": name, "message": "Unknown field."} for name in body if name not in ("text", "itemId")]
+    text = body.get("text")
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= MAX_COMMENT_LENGTH:
+        details.append({"field": "text", "message": f"Comments must contain 1 to {MAX_COMMENT_LENGTH} characters."})
+    item_id = body.get("itemId")
+    if item_id is not None and not (isinstance(item_id, str) and ITEM_ID_PATTERN.fullmatch(item_id)):
+        details.append({"field": "itemId", "message": "Item IDs look like item_1001."})
+    if details:
+        raise validation_error(details)
+    return {"text": text.strip(), "itemId": item_id}

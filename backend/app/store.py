@@ -10,8 +10,8 @@ from beanie import PydanticObjectId
 from pymongo.errors import DuplicateKeyError
 
 from app.mock_data import USERS, seed_lists
-from app.models import (ActivityEvent, Counter, Follow, Group, Item, Notification, Puzzle, PuzzleResult,
-                        Report, TodoList, User, next_item_ids, next_list_id)
+from app.models import (ActivityEvent, Comment, Counter, Follow, Group, Item, Notification, Nudge, Puzzle,
+                        PuzzleResult, Reaction, Report, TodoList, User, next_item_ids, next_list_id)
 from app.models.activity import ActivityType
 from app.models.base import utcnow
 from app.models.puzzle import PuzzleKind
@@ -26,7 +26,7 @@ API_ITEM_FIELDS = ("id", "text", "done", "dueDate", "repeatDaily", "missedOn")
 async def reset() -> None:
     """Empty the collections the tests write to, then load the seed data. Used by the tests."""
     for model in (User, TodoList, Counter, ActivityEvent, Follow, Group, Report, Puzzle, PuzzleResult,
-                  Notification):
+                  Notification, Comment, Reaction, Nudge):
         await model.get_motor_collection().delete_many({})
     await insert_seed_data()
 
@@ -257,7 +257,10 @@ async def reset_daily_items(missed_day: date, missed_at: datetime) -> None:
 
 
 async def delete_list(list_id: str) -> None:
+    """Delete the list with its comments and reactions."""
     await TodoList.find({"_id": list_id}).delete()
+    await Comment.get_motor_collection().delete_many({"listId": list_id})
+    await Reaction.get_motor_collection().delete_many({"listId": list_id})
 
 
 async def count_public(owner_id: str, exclude_id: str | None = None) -> int:
@@ -742,3 +745,36 @@ async def find_feed(user_id: str, page: int, per_page: int) -> tuple[list[dict],
                   .skip((page - 1) * per_page).limit(per_page).to_list())
     owners = await people_by_id(doc.ownerId for doc in docs)
     return [{**_to_api(doc), "owner": owners.get(doc.ownerId)} for doc in docs], total
+
+
+# --- Comments ----------------------------------------------------------------
+
+def _comment_to_api(doc: Comment, authors: dict[str, dict]) -> dict:
+    """A comment with its author (null if the account was deleted)."""
+    return {"id": str(doc.id), "listId": doc.listId, "itemId": doc.itemId, "text": doc.text,
+            "author": authors.get(doc.authorId), "createdAt": _format_time(doc.createdAt)}
+
+
+async def find_comments(list_id: str) -> list[dict]:
+    """The list's comments, oldest first."""
+    docs = await Comment.find({"listId": list_id}).sort("+createdAt", "+_id").to_list()
+    authors = await people_by_id(doc.authorId for doc in docs)
+    return [_comment_to_api(doc, authors) for doc in docs]
+
+
+async def add_comment(list_id: str, author_id: str, text: str, item_id: str | None) -> dict:
+    doc = Comment(listId=list_id, itemId=item_id, authorId=author_id, text=text)
+    await doc.insert()
+    return _comment_to_api(doc, await people_by_id([author_id]))
+
+
+async def get_comment(list_id: str, comment_id: str) -> dict | None:
+    """The comment if it is on this list, else None. Returns authorId too, for permission checks."""
+    doc = await Comment.find_one({"_id": PydanticObjectId(comment_id), "listId": list_id})
+    if doc is None:
+        return None
+    return {**_comment_to_api(doc, await people_by_id([doc.authorId])), "authorId": doc.authorId}
+
+
+async def delete_comment(comment_id: str) -> None:
+    await Comment.get_motor_collection().delete_one({"_id": PydanticObjectId(comment_id)})

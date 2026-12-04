@@ -154,3 +154,7 @@ def follow_already_exists(following: bool) -> ApiError:
     """POST /users/{id}/follow when you already follow them or already asked."""
     message = "You already follow this user." if following else "You already asked to follow this user."
     return ApiError(409, "FOLLOW_ALREADY_EXISTS", message)
+
+
+def comment_not_found(comment_id: str) -> ApiError:
+    return ApiError(404, "COMMENT_NOT_FOUND", f"No comment with ID {comment_id} was found on this list.")
