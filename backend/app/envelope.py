@@ -102,6 +102,27 @@ def ai_unavailable() -> ApiError:
                     "The AI helper isn't available right now. Please try again in a minute.")
 
 
+def google_reconnect_needed() -> ApiError:
+    """Google refused the user's stored token, or they never connected Google: sign in again."""
+    return ApiError(409, "GOOGLE_RECONNECT_NEEDED",
+                    "ListMates can't use your Google account right now. Sign in with Google again, then retry.")
+
+
+def google_unavailable() -> ApiError:
+    """A Google API call failed (or Google is not set up on this server)."""
+    return ApiError(503, "GOOGLE_UNAVAILABLE", "Google isn't available right now. Please try again in a minute.")
+
+
+def email_opted_out() -> ApiError:
+    return ApiError(409, "EMAIL_OPTED_OUT",
+                    "You turned off emails in Settings. Turn them on to get your report by email.")
+
+
+def email_unavailable() -> ApiError:
+    """Gmail failed, or the sender account is not set up (GMAIL_SENDER_* in backend/.env)."""
+    return ApiError(503, "EMAIL_UNAVAILABLE", "Email isn't available right now. Please try again later.")
+
+
 def google_not_configured() -> ApiError:
     return ApiError(503, "GOOGLE_NOT_CONFIGURED",
                     "Google sign-in is not set up on this server. Fill in the GOOGLE_* and JWT_SECRET "

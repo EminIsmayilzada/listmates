@@ -280,6 +280,27 @@ async def delete_list(list_id: str) -> None:
     await Reaction.get_motor_collection().delete_many({"listId": list_id})
 
 
+# --- Google Calendar (app/calendar_sync.py) -------------------------------------------------
+
+async def list_for_calendar(list_id: str) -> dict | None:
+    """The list's title and tasks with their hidden calendarEventId, for app/calendar_sync.py only
+    (calendarEventId never goes out through the API). None if the list does not exist."""
+    doc = await TodoList.get(list_id)
+    if doc is None:
+        return None
+    return {"id": doc.id, "ownerId": doc.ownerId, "title": doc.title,
+            "items": [{"id": item.id, "text": item.text, "dueDate": item.dueDate,
+                       "calendarEventId": item.calendarEventId} for item in doc.items]}
+
+
+async def set_calendar_event_id(list_id: str, item_id: str, event_id: str | None) -> bool:
+    """Save (or clear, with None) the task's Google Calendar event ID. updatedAt stays the same:
+    nobody edited the list. False if the list no longer has that task."""
+    result = await TodoList.get_motor_collection().update_one(
+        {"_id": list_id, "items.id": item_id}, {"$set": {"items.$.calendarEventId": event_id}})
+    return result.matched_count == 1
+
+
 async def count_public(owner_id: str, exclude_id: str | None = None) -> int:
     """How many Public lists this owner has, not counting exclude_id."""
     query = {"ownerId": owner_id, "visibility": "public"}
@@ -614,6 +635,36 @@ async def save_google_user(google_sub: str, email: str, name: str, avatar_url: s
     doc.updatedAt = utcnow()
     await doc.save()
     return _own_user_to_api(doc)
+
+
+async def emails_of(user_ids: list[str]) -> list[str]:
+    """The email addresses of these users, in the same order; unknown IDs are left out. Only for
+    sending things to them through Google (meeting invitations): never return them from the API."""
+    found = {doc.id: doc.email for doc in await User.find({"_id": {"$in": list(user_ids)}}).to_list()}
+    return [found[user_id] for user_id in user_ids if user_id in found]
+
+
+async def email_recipient(user_id: str) -> dict | None:
+    """{email, name, emailOptOut} of a user, for app/emails.py only. None if the user does not exist."""
+    doc = await User.get(user_id)
+    return None if doc is None else {"email": doc.email, "name": doc.name, "emailOptOut": doc.emailOptOut}
+
+
+async def get_google_account(user_id: str) -> dict | None:
+    """The user's stored Google refresh token and reconnect flag, for app/google_api.py only.
+    Secret: never return it from the API and never log it. None if the user does not exist."""
+    doc = await User.get(user_id)
+    if doc is None:
+        return None
+    return {"refreshToken": doc.googleRefreshToken, "reconnectNeeded": doc.googleReconnectNeeded}
+
+
+async def set_google_reconnect_needed(user_id: str, refresh_token: str) -> None:
+    """Google refused this refresh token: ask the user to sign in again. Only if it is still the
+    stored token, so a new sign-in that happened meanwhile is not undone."""
+    await User.get_motor_collection().update_one(
+        {"_id": user_id, "googleRefreshToken": refresh_token},
+        {"$set": {"googleReconnectNeeded": True, "updatedAt": utcnow()}})
 
 
 # --- Profiles ----------------------------------------------------------------

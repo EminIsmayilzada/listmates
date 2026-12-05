@@ -266,3 +266,14 @@ export type MyTask = {
   repeatDaily: boolean
   assignees: string[]
 }
+
+/** POST /groups/{id}/meetings (issue #15): the Google Calendar event with its Meet room. */
+export type Meeting = {
+  eventId: string
+  /** null when Google hasn't made the Meet room yet; htmlLink still opens the event. */
+  meetLink: string | null
+  htmlLink: string | null
+  /** ISO times with the Baku offset, e.g. "2026-12-20T15:00:00+04:00". */
+  start: string
+  end: string
+}

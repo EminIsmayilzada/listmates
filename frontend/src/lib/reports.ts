@@ -16,6 +16,14 @@ export function generateReport(month: string) {
   return apiRequest<MonthlyReport>(`/reports/generate?month=${month}`, { method: 'POST' })
 }
 
+/**
+ * Email the report for `month` to yourself. Returns the server's message ("Report for ... sent to ...").
+ * EMAIL_OPTED_OUT (409): emails are off in Settings. EMAIL_UNAVAILABLE (503): Gmail is down or not set up.
+ */
+export function emailReport(month: string) {
+  return apiRequest<{ month: string; sentTo: string }>(`/reports/${month}/email`, { method: 'POST' })
+}
+
 /** The month it is now in Baku, e.g. "2026-12". */
 export function currentMonth(): string {
   return today().slice(0, 7)

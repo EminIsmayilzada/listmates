@@ -8,7 +8,7 @@ import json
 import logging
 from datetime import datetime
 
-from app import ai, metrics, store
+from app import ai, emails, metrics, store
 from app.models import Report
 from app.report_stats import compute_stats, last_month, month_bounds
 
@@ -90,7 +90,8 @@ async def generate_report(user_id: str, month: str) -> Report:
 
 
 async def generate_all_reports(now: datetime | None = None) -> dict[str, int]:
-    """The monthly job (app/scheduler.py): last month's report for every user with events in it.
+    """The monthly job (app/scheduler.py): last month's report for every user with events in it,
+    also sent by email (app/emails.py; not to users with emailOptOut, and never failing the job).
 
     One user at a time, so the AI provider is not flooded. A failure is logged and the job goes on.
     Returns how many reports were made and how many failed.
@@ -100,10 +101,12 @@ async def generate_all_reports(now: datetime | None = None) -> dict[str, int]:
     generated = failed = 0
     for user_id in await store.users_with_activity(start, end):
         try:
-            await generate_report(user_id, month)
+            report = await generate_report(user_id, month)
             generated += 1
         except Exception:
             failed += 1
             logger.exception("Monthly report for %s %s failed", user_id, month)
+            continue
+        await emails.send_report_email(user_id, store.report_to_api(report))
     logger.info("Monthly reports for %s: %d made, %d failed", month, generated, failed)
     return {"generated": generated, "failed": failed}
