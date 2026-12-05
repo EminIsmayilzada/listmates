@@ -4,16 +4,17 @@ import { RequireAuth } from '@/components/auth/RequireAuth'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { FeedPage } from '@/pages/FeedPage'
 import { FollowRequestsPage } from '@/pages/FollowRequestsPage'
+import { GroupPage } from '@/pages/GroupPage'
+import { GroupsPage } from '@/pages/GroupsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { MyListsPage } from '@/pages/MyListsPage'
+import { MyTasksPage } from '@/pages/MyTasksPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { PlaceholderPage } from '@/pages/PlaceholderPage'
 import { OwnProfileRedirect, ProfilePage } from '@/pages/ProfilePage'
 import { SearchPage } from '@/pages/SearchPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 
-// Pages inside the app layout (top navigation). Each placeholder is replaced
-// by the real page in the issue named on it.
+// Pages inside the app layout (top navigation).
 const appPages: RouteObject[] = [
   { index: true, element: <Navigate to="/lists" replace /> },
   { path: 'lists', element: <MyListsPage /> },
@@ -24,26 +25,9 @@ const appPages: RouteObject[] = [
   },
   { path: 'feed', element: <FeedPage /> },
   { path: 'follow-requests', element: <FollowRequestsPage /> },
-  {
-    path: 'tasks',
-    element: (
-      <PlaceholderPage
-        title="My tasks"
-        description="Your own tasks and group tasks assigned to you, sorted by due date."
-        issue="#13"
-      />
-    ),
-  },
-  {
-    path: 'groups',
-    element: (
-      <PlaceholderPage
-        title="Groups"
-        description="Groups you lead or belong to, with their shared lists."
-        issue="#12"
-      />
-    ),
-  },
+  { path: 'tasks', element: <MyTasksPage /> },
+  { path: 'groups', element: <GroupsPage /> },
+  { path: 'groups/:groupId', element: <GroupPage /> },
   {
     path: 'game',
     lazy: async () => ({ Component: (await import('@/pages/GamePage')).GamePage }),

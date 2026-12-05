@@ -19,17 +19,24 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { isApiError } from '@/lib/api'
 import { fieldError } from '@/lib/errors'
+import { GROUPS_KEY } from '@/lib/groups'
 import { createList, MY_LISTS_KEY } from '@/lib/lists'
 import type { TodoList, Visibility } from '@/lib/types'
 
 import { FieldError } from './FieldError'
 import { VisibilitySelect } from './VisibilitySelect'
 
-export function NewListDialog() {
+type Props = {
+  /** Opened from a group's page: the list starts as a Group list of this group. */
+  group?: { id: string; name: string }
+}
+
+export function NewListDialog({ group }: Props) {
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [visibility, setVisibility] = useState<Visibility>('personal')
+  const [visibility, setVisibility] = useState<Visibility>(group ? 'group' : 'personal')
+  const [groupId, setGroupId] = useState<string | null>(group?.id ?? null)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -38,6 +45,7 @@ export function NewListDialog() {
     onSuccess: (list) => {
       queryClient.setQueryData<TodoList[]>(MY_LISTS_KEY, (old) => (old ? [...old, list] : [list]))
       void queryClient.invalidateQueries({ queryKey: MY_LISTS_KEY })
+      if (list.visibility === 'group') void queryClient.invalidateQueries({ queryKey: GROUPS_KEY })
       toast.success(`Created “${list.title}”.`)
       setOpen(false)
       navigate(`/lists/${list.id}`)
@@ -49,14 +57,15 @@ export function NewListDialog() {
     if (next) {
       setTitle('')
       setDescription('')
-      setVisibility('personal')
+      setVisibility(group ? 'group' : 'personal')
+      setGroupId(group?.id ?? null)
       create.reset()
     }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    create.mutate({ title, description, visibility })
+    create.mutate({ title, description, visibility, groupId })
   }
 
   const limitReached = isApiError(create.error, 'PUBLIC_LIST_LIMIT_REACHED')
@@ -68,14 +77,18 @@ export function NewListDialog() {
       <DialogTrigger asChild>
         <Button>
           <PlusIcon />
-          New list
+          {group ? 'New group list' : 'New list'}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>New list</DialogTitle>
-            <DialogDescription>Give it a name. You can add tasks and notes next.</DialogDescription>
+            <DialogTitle>{group ? `New list in ${group.name}` : 'New list'}</DialogTitle>
+            <DialogDescription>
+              {group
+                ? 'Every member of the group can see it and change its tasks.'
+                : 'Give it a name. You can add tasks and notes next.'}
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2">
@@ -111,11 +124,13 @@ export function NewListDialog() {
             <VisibilitySelect
               id="new-list-visibility"
               value={visibility}
-              onChange={(next) => {
+              groupId={groupId}
+              onChange={(next, nextGroupId) => {
                 setVisibility(next)
+                setGroupId(nextGroupId)
                 if (limitReached) create.reset() // the red message goes when you pick something else
               }}
-              error={limitReached ? create.error?.message : undefined}
+              error={limitReached ? create.error?.message : (fieldError(create.error, 'groupId') ?? undefined)}
             />
           </div>
 

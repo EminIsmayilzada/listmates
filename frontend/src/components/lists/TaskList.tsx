@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { useListItems } from '@/hooks/useListItems'
 import { useNudge } from '@/hooks/useSocial'
 import { MAX_ITEM_TEXT, MAX_ITEMS } from '@/lib/lists'
-import type { ReactionCount, TodoList } from '@/lib/types'
+import type { GroupMember, ReactionCount, TodoList } from '@/lib/types'
 
 import { TaskRow } from './TaskRow'
 
@@ -30,10 +30,12 @@ type Props = {
   editable: boolean
   /** Reactions per task id, when the list can get reactions; tasks nobody reacted to are missing. */
   itemReactions?: Record<string, ReactionCount[]>
+  /** Group lists: the members tasks can be assigned to. */
+  members?: GroupMember[]
 }
 
 /** The list's tasks, with an "Add a task" box at the bottom for the owner. */
-export function TaskList({ list, editable, itemReactions }: Props) {
+export function TaskList({ list, editable, itemReactions, members }: Props) {
   const { addItem, insertItemsAfter, editItem, deleteItem, moveItem } = useListItems(list.id)
   const nudge = useNudge(list.id)
   const [text, setText] = useState('')
@@ -98,6 +100,7 @@ export function TaskList({ list, editable, itemReactions }: Props) {
                   reactions={itemReactions && (itemReactions[item.id] ?? [])}
                   onNudge={editable ? undefined : () => nudge.mutate(item.id)}
                   nudging={nudge.isPending && nudge.variables === item.id}
+                  members={members}
                 />
               ))}
             </ul>

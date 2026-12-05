@@ -2,7 +2,9 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 import { toast } from 'sonner'
 
 import { isApiError } from '@/lib/api'
+import { GROUPS_KEY } from '@/lib/groups'
 import { listKey, MY_LISTS_KEY, saveList } from '@/lib/lists'
+import { MY_TASKS_KEY } from '@/lib/tasks'
 import type { Item, TodoList, Visibility } from '@/lib/types'
 
 type Change = (list: TodoList) => TodoList
@@ -49,6 +51,7 @@ function useSaveList(listId: string, options: { quietErrorCode?: string } = {}) 
         )
       }
       void queryClient.invalidateQueries({ queryKey: MY_LISTS_KEY }) // task counts and badges on My lists
+      void queryClient.invalidateQueries({ queryKey: MY_TASKS_KEY })
     },
 
     onError: (error) => {
@@ -96,9 +99,14 @@ export function useListItems(listId: string) {
 
 /** Change who can see a list. A 5th Public list comes back as `error` (shown under the selector). */
 export function useListVisibility(listId: string) {
+  const queryClient = useQueryClient()
   const mutation = useSaveList(listId, { quietErrorCode: 'PUBLIC_LIST_LIMIT_REACHED' })
   return {
-    setVisibility: (visibility: Visibility) => mutation.mutate((list) => ({ ...list, visibility })),
+    setVisibility: (visibility: Visibility, groupId: string | null) =>
+      mutation.mutate((list) => ({ ...list, visibility, groupId }), {
+        // The list joins or leaves a group's page.
+        onSuccess: () => void queryClient.invalidateQueries({ queryKey: GROUPS_KEY }),
+      }),
     error: isApiError(mutation.error, 'PUBLIC_LIST_LIMIT_REACHED') ? mutation.error : null,
     reset: mutation.reset,
   }
