@@ -136,18 +136,20 @@ async def users_with_activity(start: datetime, end: datetime) -> list[str]:
     return sorted(ids)
 
 
-async def _log_item_changes(doc: TodoList, old: list[Item]) -> None:
+async def _log_item_changes(doc: TodoList, old: list[Item], user_id: str) -> None:
     """task_created for each new item, task_completed for each kept item that went from not done to done.
 
-    The events belong to the list's owner. A new item that is already done counts as created only.
+    The events belong to user_id: the person credited with the change (the list's owner, or a group
+    member who edited a group list; see replace_list in app/routes/lists.py). A new item that is
+    already done counts as created only.
     """
     old_by_id = {item.id: item for item in old}
     for item in doc.items:
         before = old_by_id.get(item.id)
         if before is None:
-            await log_activity(doc.ownerId, "task_created", doc.id, item.id)
+            await log_activity(user_id, "task_created", doc.id, item.id)
         elif item.done and not before.done:
-            await log_activity(doc.ownerId, "task_completed", doc.id, item.id)
+            await log_activity(user_id, "task_completed", doc.id, item.id)
 
 
 # --- Lists -------------------------------------------------------------------
@@ -185,12 +187,15 @@ async def create_list(owner_id: str, fields: dict) -> dict:
                    notes=fields.get("notes") or [],
                    createdAt=now, updatedAt=now)
     await doc.insert()
-    await _log_item_changes(doc, old=[])
+    await _log_item_changes(doc, old=[], user_id=owner_id)  # only the owner can create a list
     return _to_api(doc)
 
 
-async def replace_list(list_id: str, fields: dict) -> dict:
-    """Replace a list's fields. id, ownerId and createdAt never change."""
+async def replace_list(list_id: str, fields: dict, credit_user_id: str) -> dict:
+    """Replace a list's fields. id, ownerId and createdAt never change.
+
+    New and newly completed tasks are logged as activity of credit_user_id (the route decides who).
+    """
     doc = await TodoList.get(list_id)
     old_items = doc.items
     doc.title = fields["title"]
@@ -203,7 +208,7 @@ async def replace_list(list_id: str, fields: dict) -> dict:
         doc.notes = fields["notes"]
     doc.updatedAt = utcnow()
     await doc.save()
-    await _log_item_changes(doc, old=old_items)
+    await _log_item_changes(doc, old=old_items, user_id=credit_user_id)
     return _to_api(doc)
 
 
@@ -243,8 +248,8 @@ async def reorder_items(list_id: str, item_ids: list[str]) -> dict:
 async def reset_daily_items(missed_day: date, missed_at: datetime) -> None:
     """Record missed_day on every daily item that is not done, then set the done ones back to not done.
 
-    Each missed item also gets a task_missed event for the list's owner, dated missed_at.
-    updatedAt stays the same: nobody edited the list. Every item is changed with its own atomic
+    Each missed item also gets a task_missed event dated missed_at: one per assignee for a task of a
+    group list that has assignees, otherwise one for the list's owner. updatedAt stays the same: nobody edited the list. Every item is changed with its own atomic
     update that checks its state again, so the job never overwrites a user's edit.
     """
     lists = TodoList.get_motor_collection()
@@ -263,7 +268,9 @@ async def reset_daily_items(missed_day: date, missed_at: datetime) -> None:
             result = await lists.update_one(matching(doc, item, done=False, missedOn={"$ne": day}),
                                             {"$push": {"items.$.missedOn": day}})
             if result.modified_count:  # 0 when this day is already recorded
-                await log_activity(doc.ownerId, "task_missed", doc.id, item.id, createdAt=missed_at)
+                missed_by = item.assignees if doc.visibility == "group" and item.assignees else [doc.ownerId]
+                for user_id in dict.fromkeys(missed_by):  # each person once, in order
+                    await log_activity(user_id, "task_missed", doc.id, item.id, createdAt=missed_at)
 
 
 async def delete_list(list_id: str) -> None:
