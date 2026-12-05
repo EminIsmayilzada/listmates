@@ -1,13 +1,15 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVerticalIcon, SparklesIcon, XIcon } from 'lucide-react'
+import { BellRingIcon, CheckIcon, GripVerticalIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 
+import { AssigneeAvatars, AssigneePicker } from '@/components/groups/Assignees'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { ReactionBar, ReactionPicker } from '@/components/social/ReactionBar'
 import { MAX_ITEM_TEXT, SERVER_ITEM_ID } from '@/lib/lists'
-import type { Item } from '@/lib/types'
+import type { GroupMember, Item, ReactionCount } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 import { BreakIntoStepsDialog } from './BreakIntoStepsDialog'
@@ -24,6 +26,13 @@ type Props = {
   onDelete: () => void
   /** Add the accepted AI steps as new tasks right after this one. */
   onAddSteps: (steps: string[]) => void
+  /** This task's reactions; undefined when the list can't get reactions (someone else's Personal list). */
+  reactions?: ReactionCount[]
+  /** Someone else's list: nudge the owner about this missed daily task (shown while item.canNudge). */
+  onNudge?: () => void
+  nudging?: boolean
+  /** Group lists: the group's members, to assign the task to (issue #12). */
+  members?: GroupMember[]
 }
 
 // Buttons that appear when you point at the task (always shown on phones, which can't hover).
@@ -33,7 +42,21 @@ const HOVER_ONLY = 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 
  * One task. The owner can check it off, click the text to edit it, set a due date or
  * "Repeat daily", ask the AI to break it into steps, delete it, or drag it.
  */
-export function TaskRow({ listId, item, editable, spaceLeft, onEdit, onDelete, onAddSteps }: Props) {
+export function TaskRow({
+  listId,
+  item,
+  editable,
+  spaceLeft,
+  onEdit,
+  onDelete,
+  onAddSteps,
+  reactions,
+  onNudge,
+  nudging = false,
+  members,
+}: Props) {
+  // canNudge is only sent on other people's lists: true means "missed, not nudged yet", false "already nudged".
+  const [nudged, setNudged] = useState(false)
   const [editing, setEditing] = useState(false)
   const [stepsOpen, setStepsOpen] = useState(false)
   // The server only knows saved tasks; a new one has a temporary tmp_... id until its save finishes.
@@ -115,10 +138,47 @@ export function TaskRow({ listId, item, editable, spaceLeft, onEdit, onDelete, o
           </label>
         )}
         <TaskBadges item={item} />
+        {members && <AssigneeAvatars ids={item.assignees ?? []} members={members} className="mt-1 max-w-full" />}
+        {reactions && reactions.length > 0 && (
+          <ReactionBar listId={listId} itemId={item.id} reactions={reactions} variant="compact" className="mt-1" />
+        )}
       </div>
+
+      {reactions && !editable && SERVER_ITEM_ID.test(item.id) && (
+        <ReactionPicker listId={listId} itemId={item.id} reactions={reactions} className={cn('mt-1', HOVER_ONLY)} />
+      )}
+
+      {onNudge && (item.canNudge || nudged) && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-1.5 shrink-0"
+          disabled={!item.canNudge || nudging}
+          onClick={() => {
+            setNudged(true)
+            onNudge()
+          }}
+          title={item.canNudge ? 'Remind them about this daily task' : 'You already nudged them about this task today'}
+        >
+          {item.canNudge ? <BellRingIcon /> : <CheckIcon />}
+          {item.canNudge ? 'Nudge' : 'Nudged'}
+        </Button>
+      )}
 
       {editable && !editing && (
         <div className="mt-1 flex items-center">
+          {members && (
+            <AssigneePicker
+              taskText={item.text}
+              members={members}
+              value={item.assignees ?? []}
+              onChange={(assignees) => onEdit({ assignees })}
+              className={(item.assignees ?? []).length > 0 ? undefined : HOVER_ONLY}
+            />
+          )}
+          {reactions && SERVER_ITEM_ID.test(item.id) && (
+            <ReactionPicker listId={listId} itemId={item.id} reactions={reactions} className={HOVER_ONLY} />
+          )}
           {canBreakIntoSteps && (
             <Button
               variant="ghost"

@@ -30,20 +30,22 @@ export const SERVER_ITEM_ID = /^item_[0-9]+$/
 /**
  * Save the list as it is. PUT replaces the whole list, so every field and every task is sent
  * (tasks with their id, to keep it). Notes are left out, so the server keeps them; missedOn is
- * read-only and left out too.
+ * read-only and left out too. Assignees are sent only for group lists (other lists can't have any).
  */
 export function saveList(list: TodoList) {
+  const group = list.visibility === 'group'
   return api.put<TodoList>(`/lists/${list.id}`, withoutEmptyGroup({
     title: list.title,
     description: list.description,
     visibility: list.visibility,
     groupId: list.groupId,
-    items: list.items.map(({ id, text, done, dueDate, repeatDaily }) => ({
+    items: list.items.map(({ id, text, done, dueDate, repeatDaily, assignees }) => ({
       ...(SERVER_ITEM_ID.test(id) ? { id } : {}),
       text,
       done,
       dueDate,
       repeatDaily,
+      ...(group ? { assignees: assignees ?? [] } : {}),
     })),
   }))
 }

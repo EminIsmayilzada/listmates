@@ -12,3 +12,12 @@
 .bn-container .bn-editor {
   padding-inline: 44px 0;
 }
+
+/* A file block (PDF) opens in a new tab when its name is clicked (NotesEditor). */
+.bn-container [data-content-type='file'] .bn-file-name-with-icon {
+  cursor: pointer;
+}
+.bn-container [data-content-type='file'] .bn-file-name-with-icon:hover .bn-file-name {
+  color: #1f7a8c;
+  text-decoration: underline;
+}

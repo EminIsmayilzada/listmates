@@ -1,0 +1,122 @@
+import { SmilePlusIcon } from 'lucide-react'
+import { useState } from 'react'
+
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useToggleReaction } from '@/hooks/useSocial'
+import { REACTION_EMOJIS } from '@/lib/social'
+import type { ReactionCount } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+type Props = {
+  listId: string
+  /** null for the list itself. */
+  itemId: string | null
+  reactions: ReactionCount[]
+  /** "full": all six emojis (the list). "compact": only the used ones (a task; add more with ReactionPicker). */
+  variant: 'full' | 'compact'
+  className?: string
+}
+
+/** Emoji reactions (issue #9). Yours are highlighted; click one again to take it back. */
+export function ReactionBar({ listId, itemId, reactions, variant, className }: Props) {
+  const toggle = useToggleReaction(listId)
+  const byEmoji = new Map(reactions.map((entry) => [entry.emoji, entry]))
+
+  function react(emoji: string) {
+    const reacted = byEmoji.get(emoji)?.reacted ?? false
+    toggle.mutate({ emoji, itemId, on: !reacted })
+  }
+
+  const shown = variant === 'full' ? REACTION_EMOJIS.map((emoji) => byEmoji.get(emoji) ?? { emoji, count: 0, reacted: false }) : reactions
+
+  return (
+    <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
+      {shown.map((entry) => (
+        <ReactionChip key={entry.emoji} entry={entry} small={variant === 'compact'} onClick={() => react(entry.emoji)} />
+      ))}
+    </div>
+  )
+}
+
+function ReactionChip({ entry, small, onClick }: { entry: ReactionCount; small: boolean; onClick: () => void }) {
+  const { emoji, count, reacted } = entry
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={reacted}
+      aria-label={`${emoji} ${count} ${count === 1 ? 'reaction' : 'reactions'}${reacted ? ', including yours' : ''}`}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full border transition-colors',
+        small ? 'h-7 px-2 text-xs' : 'h-8 px-2.5 text-sm',
+        reacted
+          ? 'border-teal/50 bg-teal-soft font-semibold text-teal-dark'
+          : 'border-border bg-card text-muted-foreground hover:bg-muted',
+      )}
+    >
+      <span className={small ? 'text-sm leading-none' : 'text-base leading-none'}>{emoji}</span>
+      {count > 0 && <span className="tabular-nums">{count}</span>}
+    </button>
+  )
+}
+
+/** The small "add a reaction" button for a task, opening the six emojis. */
+export function ReactionPicker({
+  listId,
+  itemId,
+  reactions,
+  className,
+}: {
+  listId: string
+  itemId: string
+  reactions: ReactionCount[]
+  className?: string
+}) {
+  const toggle = useToggleReaction(listId)
+  const [picking, setPicking] = useState(false)
+  const byEmoji = new Map(reactions.map((entry) => [entry.emoji, entry]))
+
+  function react(emoji: string) {
+    const reacted = byEmoji.get(emoji)?.reacted ?? false
+    toggle.mutate({ emoji, itemId, on: !reacted })
+  }
+
+  return (
+    <Popover open={picking} onOpenChange={setPicking}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={cn('text-muted-foreground data-[state=open]:opacity-100', className)}
+          aria-label="Add a reaction"
+          title="Add a reaction"
+        >
+          <SmilePlusIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-1.5" align="end">
+        <div className="flex gap-1">
+          {REACTION_EMOJIS.map((emoji) => {
+            const mine = byEmoji.get(emoji)?.reacted ?? false
+            return (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => {
+                  react(emoji)
+                  setPicking(false)
+                }}
+                className={cn('rounded-md p-1.5 text-lg leading-none hover:bg-muted', mine && 'bg-teal-soft')}
+                aria-label={mine ? `Remove your ${emoji} reaction` : `React with ${emoji}`}
+                aria-pressed={mine}
+              >
+                {emoji}
+              </button>
+            )
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}

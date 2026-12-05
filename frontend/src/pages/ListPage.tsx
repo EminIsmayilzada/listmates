@@ -1,16 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeftIcon, EyeIcon } from 'lucide-react'
+import { ArrowLeftIcon, EyeIcon, UsersRoundIcon } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
 import { TaskList } from '@/components/lists/TaskList'
 import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
 import { VisibilitySelect } from '@/components/lists/VisibilitySelect'
 import { NotesEditor } from '@/components/notes/NotesEditor'
+import { CommentsSection } from '@/components/social/CommentsSection'
+import { ReactionBar } from '@/components/social/ReactionBar'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
+import { useGroup, useMyGroups } from '@/hooks/useGroups'
 import { useListVisibility } from '@/hooks/useListItems'
+import { useReactions } from '@/hooks/useSocial'
 import { isApiError } from '@/lib/api'
 import { fetchList, listKey } from '@/lib/lists'
 import type { Visibility } from '@/lib/types'
@@ -20,6 +24,14 @@ export function ListPage() {
   const { listId = '' } = useParams()
   const { user } = useAuth()
   const list = useQuery({ queryKey: listKey(listId), queryFn: () => fetchList(listId) })
+  // Other people's Personal lists (only an admin sees those) get no comments or reactions.
+  const social = list.data !== undefined && !(list.data.visibility === 'personal' && list.data.ownerId !== user?.id)
+  const reactions = useReactions(listId, social)
+  // Group lists: every member may change the tasks, and tasks can be assigned to members.
+  const myGroups = useMyGroups()
+  const groupId = list.data?.visibility === 'group' ? list.data.groupId : null
+  const inGroup = groupId !== null && (myGroups.data ?? []).some((group) => group.id === groupId)
+  const group = useGroup(groupId, inGroup)
 
   if (list.isPending) return <ListPageSkeleton />
 
@@ -48,7 +60,8 @@ export function ListPage() {
 
   const data = list.data
   // The server checks this again on every save; here it only decides what to show.
-  const editable = user !== null && (user.id === data.ownerId || user.role === 'admin')
+  const canManage = user !== null && (user.id === data.ownerId || user.role === 'admin')
+  const editable = canManage || inGroup
 
   return (
     <article className="mx-auto max-w-3xl space-y-6">
@@ -65,7 +78,19 @@ export function ListPage() {
           <VisibilityBadge visibility={data.visibility} className="mt-1.5" />
         </div>
         {data.description && <p className="text-muted-foreground">{data.description}</p>}
-        {editable && <VisibilityField listId={data.id} visibility={data.visibility} />}
+        {social && reactions.data && (
+          <ReactionBar listId={data.id} itemId={null} reactions={reactions.data.list} variant="full" />
+        )}
+        {group.data && (
+          <Link
+            to={`/groups/${group.data.id}`}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-teal hover:underline"
+          >
+            <UsersRoundIcon className="size-4" />
+            {group.data.name} · {group.data.memberCount} members
+          </Link>
+        )}
+        {canManage && <VisibilityField listId={data.id} visibility={data.visibility} groupId={data.groupId} />}
         {!editable && (
           <p className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-sm text-muted-foreground">
             <EyeIcon className="size-4" />
@@ -75,7 +100,12 @@ export function ListPage() {
       </div>
 
       <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
-        <TaskList list={data} editable={editable} />
+        <TaskList
+          list={data}
+          editable={editable}
+          itemReactions={social ? reactions.data?.items : undefined}
+          members={group.data?.members}
+        />
       </section>
 
       <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
@@ -88,17 +118,29 @@ export function ListPage() {
           <NotesEditor key={data.id} listId={data.id} initialNotes={data.notes} editable={editable} />
         )}
       </section>
+
+      {social && user && (
+        <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+          <CommentsSection listId={data.id} ownerId={data.ownerId} items={data.items} viewerId={user.id} />
+        </section>
+      )}
     </article>
   )
 }
 
 /** The owner's "Who can see this list" selector. A 5th Public list shows the server's 409 message. */
-function VisibilityField({ listId, visibility }: { listId: string; visibility: Visibility }) {
+function VisibilityField({ listId, visibility, groupId }: { listId: string; visibility: Visibility; groupId: string | null }) {
   const { setVisibility, error } = useListVisibility(listId)
   return (
     <div className="max-w-sm space-y-1.5 pt-1">
       <Label htmlFor="list-visibility">Who can see this list</Label>
-      <VisibilitySelect id="list-visibility" value={visibility} onChange={setVisibility} error={error?.message} />
+      <VisibilitySelect
+        id="list-visibility"
+        value={visibility}
+        groupId={groupId}
+        onChange={setVisibility}
+        error={error?.message}
+      />
     </div>
   )
 }

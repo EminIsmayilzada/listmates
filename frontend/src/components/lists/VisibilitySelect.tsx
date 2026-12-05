@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useMyGroups } from '@/hooks/useGroups'
 import { VISIBILITY_HINTS, VISIBILITY_LABELS } from '@/lib/lists'
 import type { Visibility } from '@/lib/types'
 
@@ -7,25 +8,35 @@ import { FieldError } from './FieldError'
 type Props = {
   id: string
   value: Visibility
-  onChange: (value: Visibility) => void
+  /** The list's group when value is "group". */
+  groupId: string | null
+  /** groupId is set only for "group" (the first of your groups if you didn't pick one yet). */
+  onChange: (value: Visibility, groupId: string | null) => void
   /** Shown in red under the selector, e.g. the 409 PUBLIC_LIST_LIMIT_REACHED message. */
   error?: string
   disabled?: boolean
 }
 
 /**
- * "Who can see this list": Personal, Network or Public, each with a one-line explanation.
- *
- * Group is offered only for a list that is already a group list: picking a group needs the
- * groups API (issue #12), which adds the choice for users who are in a group.
+ * "Who can see this list": Personal, Network, Public, each with a one-line explanation, and
+ * Group (with a second selector for which group) for people who are in at least one group.
  */
-export function VisibilitySelect({ id, value, onChange, error, disabled }: Props) {
-  const choices: Visibility[] = value === 'group' ? ['personal', 'network', 'public', 'group'] : ['personal', 'network', 'public']
+export function VisibilitySelect({ id, value, groupId, onChange, error, disabled }: Props) {
+  const groups = useMyGroups().data ?? []
+  const canPickGroup = groups.length > 0
+  const choices: Visibility[] =
+    value === 'group' || canPickGroup ? ['personal', 'network', 'public', 'group'] : ['personal', 'network', 'public']
   const errorId = `${id}-error`
+  const groupName = groups.find((group) => group.id === groupId)?.name ?? 'A group'
+
+  function pick(next: Visibility) {
+    if (next !== 'group') onChange(next, null)
+    else onChange('group', groupId ?? groups[0]?.id ?? null)
+  }
 
   return (
     <div className="space-y-1.5">
-      <Select value={value} onValueChange={(next) => onChange(next as Visibility)} disabled={disabled}>
+      <Select value={value} onValueChange={(next) => pick(next as Visibility)} disabled={disabled}>
         <SelectTrigger
           id={id}
           className="w-full"
@@ -45,6 +56,29 @@ export function VisibilitySelect({ id, value, onChange, error, disabled }: Props
           ))}
         </SelectContent>
       </Select>
+
+      {value === 'group' && (
+        <Select
+          value={groupId ?? undefined}
+          onValueChange={(next) => onChange('group', next)}
+          disabled={disabled || !canPickGroup}
+        >
+          <SelectTrigger className="w-full" aria-label="Which group">
+            <SelectValue placeholder="Choose a group">{groupId ? groupName : undefined}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {groups.map((group) => (
+              <SelectItem key={group.id} value={group.id}>
+                {group.name}
+                <span className="text-xs text-muted-foreground">
+                  {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+
       {error ? (
         <FieldError id={errorId} message={error} />
       ) : (

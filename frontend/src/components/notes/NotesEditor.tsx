@@ -5,22 +5,29 @@ import { BlockNoteSchema, defaultBlockSpecs, type Block } from '@blocknote/core'
 import { BlockNoteView } from '@blocknote/mantine'
 import { useCreateBlockNote } from '@blocknote/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { toast } from 'sonner'
 
+import { errorMessage } from '@/lib/errors'
+import { uploadFile } from '@/lib/files'
 import { listKey, saveNotes } from '@/lib/lists'
 import type { TodoList } from '@/lib/types'
 
-// Text, headings, lists, checklists, quotes, code and links for now.
-// Image and file blocks come with uploads (issue #3, Saturday).
-const {
-  image: _image,
-  file: _file,
-  video: _video,
-  audio: _audio,
-  table: _table,
-  ...textBlocks
-} = defaultBlockSpecs
-const schema = BlockNoteSchema.create({ blockSpecs: textBlocks })
+// Text, headings, lists, checklists, quotes, code, links, images and files (PDFs).
+// The backend only takes images and PDFs, so video, audio and tables stay out.
+const { video: _video, audio: _audio, table: _table, ...blockSpecs } = defaultBlockSpecs
+const schema = BlockNoteSchema.create({ blockSpecs })
+
+/** BlockNote's upload hook: POST /files, then the block shows the returned URL. */
+async function uploadToServer(file: File): Promise<string> {
+  try {
+    const uploaded = await uploadFile(file)
+    return uploaded.url
+  } catch (error) {
+    toast.error(errorMessage(error, `Couldn't upload "${file.name}". Please try again.`))
+    throw error // BlockNote then shows "upload failed" in its panel
+  }
+}
 
 const AUTOSAVE_DELAY_MS = 1000
 
@@ -42,7 +49,20 @@ export function NotesEditor({ listId, initialNotes, editable }: Props) {
   const editor = useCreateBlockNote({
     schema,
     initialContent: initialNotes.length > 0 ? (initialNotes as Block[]) : undefined,
+    uploadFile: uploadToServer,
   })
+
+  // BlockNote shows a file block (a PDF) as its name only; clicking the name opens the file in a new tab.
+  function openFileOnClick(event: MouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement
+    if (!target.closest('[data-content-type="file"] .bn-file-name-with-icon')) return
+    const blockId = target.closest('[data-id]')?.getAttribute('data-id')
+    const block = blockId ? editor.getBlock(blockId) : undefined
+    const url = block?.type === 'file' ? block.props.url : ''
+    if (!url) return
+    event.preventDefault()
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
 
   async function save(options?: { keepalive?: boolean }) {
     window.clearTimeout(timer.current)
@@ -84,14 +104,14 @@ export function NotesEditor({ listId, initialNotes, editable }: Props) {
         <h2 className="text-lg font-semibold">Notes</h2>
         {editable && (
           <span className="text-xs text-muted-foreground" aria-live="polite">
-            {state === 'idle' && 'Type / for headings, lists and checklists'}
+            {state === 'idle' && 'Type / for headings, checklists, images and files'}
             {state === 'saving' && 'Saving…'}
             {state === 'saved' && 'Saved'}
             {state === 'error' && <span className="text-destructive">Not saved. Keep typing to retry.</span>}
           </span>
         )}
       </div>
-      <div className="min-h-24">
+      <div className="min-h-24" onClick={openFileOnClick}>
         <BlockNoteView editor={editor} editable={editable} theme="light" onChange={handleChange} />
       </div>
     </div>
