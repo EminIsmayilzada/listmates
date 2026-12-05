@@ -35,5 +35,10 @@ class Settings(BaseSettings):
     AI_MODEL: str = ""  # empty: the provider's default model (see app/ai.py)
     AI_TIMEOUT_SECONDS: float = 20
 
+    # Gmail (app/gmail.py): every email goes out from ONE sender account. Get its refresh token with
+    # python scripts/gmail_authorize.py. The token is a secret: never log it.
+    GMAIL_SENDER_REFRESH_TOKEN: str = ""
+    GMAIL_SENDER_EMAIL: str = ""  # the address of that account
+
 
 settings = Settings()

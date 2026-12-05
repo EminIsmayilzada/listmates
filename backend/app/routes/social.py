@@ -4,9 +4,9 @@ nudges about missed daily tasks (issue #10).
 Every endpoint first checks the list with can_view (app/visibility.py): a list you can't see
 answers 404, like a missing one. Someone else's Personal list can't get comments or reactions.
 """
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 
-from app import dates, nudges, store
+from app import dates, emails, nudges, store
 from app.auth import get_current_user
 from app.envelope import (comment_not_found, forbidden, item_not_found, nudge_already_sent, success,
                           task_not_missed)
@@ -132,7 +132,7 @@ async def remove_reaction(list_id: str, emoji: str, user: dict = Depends(get_cur
 
 @router.post("/{list_id}/items/{item_id}/nudge", status_code=201,
              summary="Nudge a friend about a daily task they missed")
-async def nudge(list_id: str, item_id: str, user: dict = Depends(get_current_user)):
+async def nudge(list_id: str, item_id: str, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
     check_item_id(item_id)
     lst = await get_viewable_list(user, list_id)
@@ -147,5 +147,7 @@ async def nudge(list_id: str, item_id: str, user: dict = Depends(get_current_use
     await notify(lst["ownerId"], "nudge", actor_id=user["id"], list_id=list_id, item_id=item_id,
                  text=f"{first_name} nudged you about '{item['text']}'")
     await store.log_activity(lst["ownerId"], "nudge_received", list_id, item_id, actorId=user["id"])
+    # After the response, so Gmail can never slow down or break the nudge (skipped if they opted out).
+    background.add_task(emails.send_nudge_email, lst["ownerId"], user["name"], item["text"], list_id)
     return success({"listId": list_id, "itemId": item_id, "toId": lst["ownerId"], "canNudge": False},
                    "Nudge sent.", status_code=201)

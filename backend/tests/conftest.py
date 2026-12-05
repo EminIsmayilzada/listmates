@@ -9,6 +9,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import google_api, store  # noqa: E402
+from app.config import settings  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -37,10 +38,14 @@ def no_real_google():
     Not with monkeypatch: an autouse fixture that used it would make monkeypatch start before
     `client`, so tests that patch db.client would only be undone after the app shuts down."""
     real_make_client = google_api._make_client
+    # A developer's real Gmail sender in backend/.env must never be used by the tests either.
+    real_gmail = (settings.GMAIL_SENDER_REFRESH_TOKEN, settings.GMAIL_SENDER_EMAIL)
     google_api._make_client = lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(_offline))
+    settings.GMAIL_SENDER_REFRESH_TOKEN, settings.GMAIL_SENDER_EMAIL = "", ""
     google_api.clear_cache()
     yield
     google_api._make_client = real_make_client
+    settings.GMAIL_SENDER_REFRESH_TOKEN, settings.GMAIL_SENDER_EMAIL = real_gmail
     google_api.clear_cache()
 
 

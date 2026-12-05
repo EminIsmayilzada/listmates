@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { BarChart3Icon, LightbulbIcon, Loader2Icon, SparklesIcon } from 'lucide-react'
+import { BarChart3Icon, LightbulbIcon, Loader2Icon, MailIcon, SparklesIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { StatCard } from '@/components/report/StatCard'
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isApiError } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
 import {
+  emailReport,
   fetchReport,
   generateReport,
   monthLabel,
@@ -38,6 +40,19 @@ export function ReportPage() {
       toast.success(result.message)
     },
     onError: (error) => toast.error(errorMessage(error, "Couldn't make the report. Please try again.")),
+  })
+
+  const navigate = useNavigate()
+  const sendEmail = useMutation({
+    mutationFn: emailReport,
+    onSuccess: (result) => toast.success(result.message),
+    onError: (error) => {
+      if (isApiError(error, 'EMAIL_OPTED_OUT')) {
+        toast.error(error.message, { action: { label: 'Settings', onClick: () => navigate('/settings') } })
+      } else {
+        toast.error(errorMessage(error, "Couldn't send the email. Please try again."))
+      }
+    },
   })
 
   const generateButton = (
@@ -67,6 +82,16 @@ export function ReportPage() {
               ))}
             </SelectContent>
           </Select>
+          {report.data && (
+            <Button
+              variant="outline"
+              onClick={() => sendEmail.mutate(month)}
+              disabled={sendEmail.isPending || generate.isPending}
+            >
+              {sendEmail.isPending ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
+              {sendEmail.isPending ? 'Sending…' : 'Send to my email'}
+            </Button>
+          )}
           {!notFound && generateButton}
         </div>
       </div>

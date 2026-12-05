@@ -1,9 +1,9 @@
 """The AI monthly report (issue #22). Everyone sees only their own reports."""
 from fastapi import APIRouter, Depends, Query
 
-from app import store
+from app import emails, store
 from app.auth import get_current_user
-from app.envelope import report_not_found, success, validation_error
+from app.envelope import email_opted_out, email_unavailable, report_not_found, success, validation_error
 from app.report_stats import current_month, last_month, parse_month
 from app.reports import generate_report
 
@@ -53,3 +53,17 @@ async def get_report(month: str, user: dict = Depends(get_current_user)):
     if report is None:
         raise report_not_found(month)
     return success(report, "Report found.")
+
+
+@router.post("/{month}/email", summary="Email one of your monthly reports to yourself")
+async def email_report(month: str, user: dict = Depends(get_current_user)):
+    check_month(month)
+    report = await store.get_report(user["id"], month)
+    if report is None:
+        raise report_not_found(month)
+    outcome = await emails.send_report_email(user["id"], report)
+    if outcome == "opted_out":
+        raise email_opted_out()
+    if outcome != "sent":
+        raise email_unavailable()
+    return success({"month": month, "sentTo": user["email"]}, f"Report for {month} sent to {user['email']}.")

@@ -644,6 +644,12 @@ async def emails_of(user_ids: list[str]) -> list[str]:
     return [found[user_id] for user_id in user_ids if user_id in found]
 
 
+async def email_recipient(user_id: str) -> dict | None:
+    """{email, name, emailOptOut} of a user, for app/emails.py only. None if the user does not exist."""
+    doc = await User.get(user_id)
+    return None if doc is None else {"email": doc.email, "name": doc.name, "emailOptOut": doc.emailOptOut}
+
+
 async def get_google_account(user_id: str) -> dict | None:
     """The user's stored Google refresh token and reconnect flag, for app/google_api.py only.
     Secret: never return it from the API and never log it. None if the user does not exist."""

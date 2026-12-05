@@ -17,6 +17,7 @@ Any other refresh problem records "google_refresh_failed". Messages and logs nev
 The tests replace _make_client, so they never call Google.
 """
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import NoReturn
 
@@ -71,32 +72,61 @@ def clear_cache() -> None:
     _cache.clear()
 
 
-def forget_access_token(user_id: str) -> None:
-    _cache.pop(user_id, None)
+def forget_access_token(cache_key: str) -> None:
+    """Drop a cached access token (a user ID, or the key of a token that belongs to no user)."""
+    _cache.pop(cache_key, None)
 
 
 async def get_access_token(user_id: str, now: float | None = None) -> str:
     """A working access token for the user, from the cache or from a refresh. `now` is for tests."""
     now = time.monotonic() if now is None else now
-    cached = _cache.get(user_id)
-    if cached is not None and now < cached.expires_at:
-        return cached.access_token
+    cached = _cached(user_id, now)
+    if cached is not None:
+        return cached
 
     account = await store.get_google_account(user_id)
     if account is None or not account["refreshToken"]:
         raise GoogleNotConnected("The user has not connected Google")
     if account["reconnectNeeded"]:  # already refused once; don't ask Google again until they sign in
         raise GoogleReconnectNeeded("The user must sign in with Google again")
+    _check_configured()
+    try:
+        return await _fresh_token(user_id, account["refreshToken"], now)
+    except GoogleReconnectNeeded:
+        await store.set_google_reconnect_needed(user_id, account["refreshToken"])
+        raise
+
+
+async def token_from_refresh_token(cache_key: str, refresh_token: str, now: float | None = None) -> str:
+    """Like get_access_token, for a refresh token that belongs to no user: the Gmail sender
+    (app/gmail.py). Same cache and errors, but an invalid_grant changes no user."""
+    now = time.monotonic() if now is None else now
+    cached = _cached(cache_key, now)
+    if cached is not None:
+        return cached
+    _check_configured()
+    return await _fresh_token(cache_key, refresh_token, now)
+
+
+def _cached(cache_key: str, now: float) -> str | None:
+    cached = _cache.get(cache_key)
+    return cached.access_token if cached is not None and now < cached.expires_at else None
+
+
+def _check_configured() -> None:
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
         raise GoogleNotConfigured("Google is not set up on this server")
 
-    access_token, expires_in = await _refresh(user_id, account["refreshToken"])
-    _cache[user_id] = _CachedToken(access_token, now + max(expires_in - EXPIRY_MARGIN_SECONDS, 0))
+
+async def _fresh_token(cache_key: str, refresh_token: str, now: float) -> str:
+    access_token, expires_in = await _refresh(refresh_token)
+    _cache[cache_key] = _CachedToken(access_token, now + max(expires_in - EXPIRY_MARGIN_SECONDS, 0))
     return access_token
 
 
-async def _refresh(user_id: str, refresh_token: str) -> tuple[str, int]:
-    """(access token, seconds it lasts) from Google's token endpoint."""
+async def _refresh(refresh_token: str) -> tuple[str, int]:
+    """(access token, seconds it lasts) from Google's token endpoint. GoogleReconnectNeeded for
+    invalid_grant (not counted); any other problem records "google_refresh_failed"."""
     data = {
         "client_id": settings.GOOGLE_CLIENT_ID,
         "client_secret": settings.GOOGLE_CLIENT_SECRET,
@@ -112,7 +142,6 @@ async def _refresh(user_id: str, refresh_token: str) -> tuple[str, int]:
     if response.status_code != 200:
         reason = _error_reason(response)
         if reason == "invalid_grant":
-            await store.set_google_reconnect_needed(user_id, refresh_token)
             raise GoogleReconnectNeeded("Google refused the refresh token (invalid_grant)", response.status_code)
         _refresh_failed(f"Google refused the token refresh ({response.status_code}, {reason})", response.status_code)
 
@@ -138,8 +167,19 @@ async def request(user_id: str, method: str, url: str, json: dict | None = None)
     Raises GoogleApiError (with .status when Google answered) for anything else. A 401 means the
     cached access token stopped working early: it is dropped and the call is tried once more.
     """
+    return await _request(lambda: get_access_token(user_id), user_id, method, url, json)
+
+
+async def request_with_refresh_token(cache_key: str, refresh_token: str, method: str, url: str,
+                                     json: dict | None = None) -> httpx2.Response:
+    """Like request(), with a refresh token that belongs to no user (the Gmail sender)."""
+    return await _request(lambda: token_from_refresh_token(cache_key, refresh_token), cache_key, method, url, json)
+
+
+async def _request(get_token: Callable[[], Awaitable[str]], cache_key: str, method: str, url: str,
+                   json: dict | None) -> httpx2.Response:
     for attempt in (1, 2):
-        access_token = await get_access_token(user_id)
+        access_token = await get_token()
         try:
             async with _make_client() as client:
                 response = await client.request(method, url, json=json,
@@ -147,7 +187,7 @@ async def request(user_id: str, method: str, url: str, json: dict | None = None)
         except httpx2.HTTPError as exc:
             raise GoogleApiError(f"Could not reach Google: {type(exc).__name__}") from None
         if response.status_code == 401 and attempt == 1:
-            forget_access_token(user_id)
+            forget_access_token(cache_key)
             continue
         if response.status_code >= 400:
             raise GoogleApiError(f"Google answered {response.status_code} ({_error_reason(response)})",
