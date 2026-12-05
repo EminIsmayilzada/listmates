@@ -68,6 +68,8 @@ export type Item = {
   repeatDaily: boolean
   /** Days (YYYY-MM-DD, Baku time) a daily task was not done. Read-only: set by the nightly job. */
   missedOn: string[]
+  /** Only on someone else's list: whether you may nudge its owner about this task now (issue #10). */
+  canNudge?: boolean
 }
 
 /** POST /lists/{id}/items/{itemId}/break-into-steps: AI suggestions. Nothing is saved until the owner adds them. */
@@ -198,9 +200,24 @@ export type TodoList = {
   updatedAt: string
 }
 
-/** GET /feed: a friend's Public or Network list with its owner (null if the account is gone).
- * Items say whether you can nudge about them (issue #10). */
-export type FeedList = Omit<TodoList, 'items'> & {
-  owner: Person | null
-  items: (Item & { canNudge?: boolean })[]
+/** GET /feed: a friend's Public or Network list with its owner (null if the account is gone). */
+export type FeedList = TodoList & { owner: Person | null }
+
+/** One emoji on a list or task: how many added it, and whether you did. */
+export type ReactionCount = { emoji: string; count: number; reacted: boolean }
+
+/** GET /lists/{id}/reactions. Only emojis used at least once are listed. */
+export type ListReactions = {
+  list: ReactionCount[]
+  items: Record<string, ReactionCount[]>
+}
+
+/** GET /lists/{id}/comments. author is null if the account was deleted. */
+export type ListComment = {
+  id: string
+  listId: string
+  itemId: string | null
+  text: string
+  author: Person | null
+  createdAt: string
 }

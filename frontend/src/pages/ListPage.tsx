@@ -6,11 +6,14 @@ import { TaskList } from '@/components/lists/TaskList'
 import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
 import { VisibilitySelect } from '@/components/lists/VisibilitySelect'
 import { NotesEditor } from '@/components/notes/NotesEditor'
+import { CommentsSection } from '@/components/social/CommentsSection'
+import { ReactionBar } from '@/components/social/ReactionBar'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
 import { useListVisibility } from '@/hooks/useListItems'
+import { useReactions } from '@/hooks/useSocial'
 import { isApiError } from '@/lib/api'
 import { fetchList, listKey } from '@/lib/lists'
 import type { Visibility } from '@/lib/types'
@@ -20,6 +23,9 @@ export function ListPage() {
   const { listId = '' } = useParams()
   const { user } = useAuth()
   const list = useQuery({ queryKey: listKey(listId), queryFn: () => fetchList(listId) })
+  // Other people's Personal lists (only an admin sees those) get no comments or reactions.
+  const social = list.data !== undefined && !(list.data.visibility === 'personal' && list.data.ownerId !== user?.id)
+  const reactions = useReactions(listId, social)
 
   if (list.isPending) return <ListPageSkeleton />
 
@@ -65,6 +71,9 @@ export function ListPage() {
           <VisibilityBadge visibility={data.visibility} className="mt-1.5" />
         </div>
         {data.description && <p className="text-muted-foreground">{data.description}</p>}
+        {social && reactions.data && (
+          <ReactionBar listId={data.id} itemId={null} reactions={reactions.data.list} variant="full" />
+        )}
         {editable && <VisibilityField listId={data.id} visibility={data.visibility} />}
         {!editable && (
           <p className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-sm text-muted-foreground">
@@ -75,7 +84,7 @@ export function ListPage() {
       </div>
 
       <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
-        <TaskList list={data} editable={editable} />
+        <TaskList list={data} editable={editable} itemReactions={social ? reactions.data?.items : undefined} />
       </section>
 
       <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
@@ -88,6 +97,12 @@ export function ListPage() {
           <NotesEditor key={data.id} listId={data.id} initialNotes={data.notes} editable={editable} />
         )}
       </section>
+
+      {social && user && (
+        <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+          <CommentsSection listId={data.id} ownerId={data.ownerId} items={data.items} viewerId={user.id} />
+        </section>
+      )}
     </article>
   )
 }
