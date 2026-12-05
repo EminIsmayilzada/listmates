@@ -8,7 +8,9 @@ metadata:
 spec:
   type: ReplicaSet
   members: 1
-  version: "8.0.28" # the operator needs a full version, not "8.0"
+  # MongoDB 8.0+ cannot start on Linux kernel 6.19+ (SERVER-121912), and the Azure VM runs a newer
+  # kernel. 7.0 is not affected. The operator needs a full version, not "7.0".
+  version: "7.0.48"
   security:
     authentication:
       modes: ["SCRAM"]
