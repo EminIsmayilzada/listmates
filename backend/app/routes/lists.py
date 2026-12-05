@@ -175,7 +175,11 @@ async def replace_list(list_id: str, request: Request, user: dict = Depends(get_
     if (fields["visibility"] == "public"
             and await store.count_public(existing["ownerId"], exclude_id=list_id) >= PUBLIC_LIST_LIMIT):
         raise public_limit_reached()
-    updated = await store.replace_list(list_id, fields)
+    # The monthly report credits whoever did the work: the owner or a member of the list's group.
+    # An admin who is neither changes it on the owner's behalf, so the owner keeps the credit.
+    by_editor = existing["ownerId"] == user["id"] or await is_group_editor(user, existing)
+    credit_user_id = user["id"] if by_editor else existing["ownerId"]
+    updated = await store.replace_list(list_id, fields, credit_user_id=credit_user_id)
     await notify_new_assignees(user, existing, updated)
     return success(updated, "List updated successfully.")
 
