@@ -1,0 +1,59 @@
+# The built React app, served by nginx (frontend/Dockerfile). It has no settings: it calls the API
+# at its own address, and the Ingress sends /api and /health to the backend.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: listmates
+  labels:
+    app: frontend
+spec:
+  replicas: 1 # nothing in memory, so more would work; one is enough for this VM
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: ghcr.io/eminismayilzada/listmates-frontend:latest
+          imagePullPolicy: Always # "latest": get the newest image on every (re)start
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: listmates
+  labels:
+    app: frontend
+spec:
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

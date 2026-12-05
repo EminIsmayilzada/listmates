@@ -1,13 +1,195 @@
 # Kubernetes
 
-Files for running ListMates on Kubernetes (minikube on a laptop, k3s on the Azure VM):
+Files for running ListMates on Kubernetes: k3s on the Azure VM in production, and minikube on a
+laptop for a local MongoDB.
 
-- `mongodb/`  MongoDB Community through the official MongoDB Controllers for Kubernetes operator (not the Bitnami chart)
-- `backend/`  Deployment, Service and Secret for the FastAPI backend
-- `frontend/` Deployment and Service for the built React app
-- `monitoring/` Uptime Kuma
+| Path | What it is |
+|---|---|
+| `deploy.sh` | Deploys everything on the k3s server. Safe to run again; use it for updates too. |
+| `app/` | Namespace `listmates`: backend and frontend (Deployments and Services) and one Ingress |
+| `monitoring/uptime-kuma.yaml` | Namespace `monitoring`: Uptime Kuma with a 1Gi volume, a Service and an Ingress |
+| `cert-manager/cluster-issuer.yaml` | The Let's Encrypt ClusterIssuer `letsencrypt-prod` (HTTP-01 through Traefik) |
+| `mongodb/` | MongoDB Community through the official MongoDB Controllers for Kubernetes operator (not the Bitnami chart) |
+| `setup.sh`, `setup.ps1` | Local only: MongoDB on minikube (see the end of this file) |
 
-## Local MongoDB setup
+## Production on Azure (k3s)
+
+```
+            https://listmates-g7.austriaeast.cloudapp.azure.com
+                                   |
+                       Traefik (k3s) + cert-manager TLS
+              /api, /health  |                 |  everything else
+                             v                 v
+              backend:8000 (FastAPI)     frontend:80 (nginx)        namespace listmates
+                             |
+                             v
+           listmates-db (MongoDB replica set, 1 member)              namespace mongodb
+
+           https://74.148.50.37.nip.io -> uptime-kuma:3001           namespace monitoring
+```
+
+The server is an Ubuntu 24.04 VM on Azure (2 vCPU, 8 GiB) with k3s (Traefik included) and helm 3:
+
+- Host: `listmates-g7.austriaeast.cloudapp.azure.com`
+- IP: `74.148.50.37`
+- Ports 80 and 443 are open in the VM's network security group
+
+The backend runs as **one replica** on purpose. Its monitoring metrics, alert state, Calendar sync
+locks and Google token caches live in memory, and its scheduler (nightly reset, monthly reports)
+must run only once. An update stops the old pod before it starts the new one, so expect a few
+seconds of downtime.
+
+### 1. Before the first deploy
+
+1. **The images are on ghcr.io and public.**
+   - Merging to `main` runs `.github/workflows/images.yml`. It pushes
+     `ghcr.io/eminismayilzada/listmates-backend` and `ghcr.io/eminismayilzada/listmates-frontend`.
+   - After that first push, make both packages public: on GitHub open your profile -> **Packages** ->
+     the package -> **Package settings** -> **Change visibility** -> **Public**. Then the cluster can
+     pull them without an image pull secret.
+2. **Google Cloud knows the production address.** Open **Google Auth Platform -> Clients -> our
+   client** and add this to **Authorized redirect URIs**:
+   `https://listmates-g7.austriaeast.cloudapp.azure.com/api/v1/auth/google/callback`
+   While the app is in *Testing* mode, only its test users can sign in.
+3. **The DNS name points at the VM.** In the Azure portal, open the VM's public IP ->
+   **Configuration** -> **DNS name label** (`listmates-g7`). `nslookup listmates-g7.austriaeast.cloudapp.azure.com`
+   must give `74.148.50.37`. Let's Encrypt checks the name over port 80, so port 80 must stay open.
+
+### 2. Prepare the VM (once)
+
+```bash
+ssh azureuser@74.148.50.37
+
+# kubectl and helm as your own user (k3s keeps its kubeconfig readable by root only)
+mkdir -p ~/.kube
+sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
+sudo chown "$(id -u):$(id -g)" ~/.kube/config
+chmod 600 ~/.kube/config
+kubectl get nodes                              # one node, Ready
+kubectl get pods -n kube-system | grep traefik # Traefik is running
+
+# envsubst (used by deploy.sh) and git
+sudo apt-get update && sudo apt-get install -y gettext-base git
+
+git clone https://github.com/EminIsmayilzada/listmates.git
+cd listmates
+```
+
+### 3. The backend's settings: `backend/.env.production`
+
+```bash
+cp backend/.env.production.example backend/.env.production
+chmod 600 backend/.env.production
+nano backend/.env.production
+```
+
+- Fill in the secrets: Google client ID and secret, a **new** `JWT_SECRET`, the AI key, and the
+  Gmail and Telegram values. To make a JWT secret:
+  `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
+- Leave `MONGODB_URI` empty. `deploy.sh` fills in the in-cluster MongoDB with the password from
+  the Secret `listmates-db-password`, so the password exists in one place only:
+  `mongodb://listmates:<password>@listmates-db-0.listmates-db-svc.mongodb.svc.cluster.local:27017/listmates?authSource=admin&replicaSet=listmates-db`.
+  Inside the cluster the driver can reach the replica set member by its name, so it uses
+  `replicaSet=listmates-db`, not the `directConnection=true` needed with a port-forward.
+- Write `KEY=value` with no quotes and no comment after the value. kubectl keeps everything after
+  `=`, and `deploy.sh` refuses lines that would go wrong.
+- `APP_ENV=production`, `MONGODB_DB=listmates`, `FRONTEND_URL` and `GOOGLE_REDIRECT_URI` are set
+  in `k8s/app/backend.yaml` from the host name, and they win over this file. `APP_ENV` is in both
+  places, so a missing line can never start production as a development server. A development
+  server would put the mock users and seed lists in the database and accept the mock tokens.
+
+The file never goes into git (`.gitignore`) or into an image (`.dockerignore`).
+
+### 4. Deploy
+
+```bash
+ACME_EMAIL=you@example.com bash k8s/deploy.sh
+```
+
+`ACME_EMAIL` is the Let's Encrypt account email; certificate expiry warnings go there. It is needed
+on the first run only. The host names have defaults, so on another server set them as well:
+`APP_HOST=... KUMA_HOST=... ACME_EMAIL=... bash k8s/deploy.sh`.
+
+What it does:
+
+1. Checks that `kubectl`, `helm` and `envsubst` exist and that the cluster answers.
+2. Checks `backend/.env.production`: its format, and that `JWT_SECRET` and the Google client ID and
+   secret are filled in.
+3. Installs **cert-manager** (Helm, namespace `cert-manager`) if missing, and creates or updates
+   the **ClusterIssuer** `letsencrypt-prod`.
+4. Installs the **MongoDB operator** (Helm, namespace `mongodb`) if missing.
+5. Creates the MongoDB password Secret if missing. It uses `LISTMATES_DB_PASSWORD`, asks for one,
+   or generates one when you press Enter. Then it applies `mongodb/replicaset.yaml` and waits until
+   MongoDB runs.
+6. Creates or updates the Secret **`listmates-backend`** from `backend/.env.production`, with the
+   MongoDB URI filled in.
+7. Applies `app/` and `monitoring/` with `envsubst` (`APP_HOST`, `KUMA_HOST`). It restarts the
+   backend and frontend so they pull the newest `latest` images and read the Secret again.
+8. Waits for the three rollouts and the two certificates, then prints the URLs.
+
+The first run takes about 5 to 10 minutes, mostly downloading images.
+
+### 5. Check it
+
+```bash
+curl https://listmates-g7.austriaeast.cloudapp.azure.com/health   # {"success":true,...,"db":"ok"}
+kubectl get pods -n listmates
+kubectl get pods -n monitoring
+kubectl get pods -n mongodb
+kubectl get certificate -A                                         # READY True
+```
+
+Then open https://listmates-g7.austriaeast.cloudapp.azure.com and sign in with Google.
+`http://` redirects to `https://`. The login cookie is Secure in production, so it only works over
+HTTPS. The database starts empty: there are no demo users in production.
+
+### 6. Uptime Kuma
+
+Open https://74.148.50.37.nip.io and create the admin account straight away. Until you do, anyone
+who opens the page can create it. Then follow [docs/monitoring.md](../docs/monitoring.md#set-up-uptime-kuma):
+
+- Add the Telegram notification.
+- Add an HTTP(s) monitor on `https://listmates-g7.austriaeast.cloudapp.azure.com/health` every 60 s.
+  The public URL checks the whole path: DNS, TLS, Traefik and the backend.
+
+`nip.io` turns `74.148.50.37.nip.io` into `74.148.50.37` without any DNS setup. Many people get
+certificates for nip.io names. If Let's Encrypt refuses with a rate-limit error, use
+`KUMA_HOST=74-148-50-37.sslip.io` (the same idea, another domain) and run `deploy.sh` again.
+
+### Updates
+
+- **New code:** merge the pull request. The workflow pushes new `latest` images in a few minutes.
+  Then, on the VM:
+  ```bash
+  cd ~/listmates && git pull && bash k8s/deploy.sh
+  ```
+- **Changed settings:** edit `backend/.env.production` and run `bash k8s/deploy.sh` again. A key
+  you remove from the file is removed from the Secret too.
+- **Roll back:** run `kubectl set image -n listmates deployment/backend backend=ghcr.io/eminismayilzada/listmates-backend:<short sha>`
+  with the sha of a good commit (the images are tagged with it too). The next `deploy.sh` goes
+  back to `latest`.
+
+### When something goes wrong
+
+| What you see | Look at |
+|---|---|
+| Pod `ImagePullBackOff` | The ghcr.io package is still private (step 1), or the workflow has not pushed yet. |
+| Backend pod not Ready | `kubectl logs -n listmates deployment/backend`. `/health` is 503 until MongoDB answers: `kubectl get mongodbcommunity -n mongodb`. |
+| Backend `CrashLoopBackOff` at start | A setting is wrong, e.g. `APP_ENV` not one of development, test or production. The log says which. |
+| Browser warns about the certificate | `kubectl get certificate,challenge -A` and `kubectl describe challenge -A`. Port 80 open? Does the name resolve to the VM? |
+| Google says `redirect_uri_mismatch` | The production callback URL is missing in Google Cloud (step 1). |
+| Signed in, but sent back to the login page | Open the site with `https://`. Is the `FRONTEND_URL` host the one in the browser? |
+
+Useful commands:
+
+```bash
+kubectl logs -n listmates deployment/backend --tail=100 -f
+kubectl get events -n listmates --sort-by=.lastTimestamp
+kubectl rollout restart deployment/backend -n listmates
+kubectl describe secret listmates-backend -n listmates   # the key names and sizes, never the values
+```
+
+## Local MongoDB setup (minikube)
 
 You need Docker, minikube, kubectl and Helm. From the repository root:
 

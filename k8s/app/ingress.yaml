@@ -1,0 +1,56 @@
+# https://${APP_HOST}: /api and /health go to the backend, everything else to the frontend.
+# k3s's Traefik is the ingress controller; cert-manager gets the TLS certificate from Let's Encrypt
+# (ClusterIssuer letsencrypt-prod in k8s/cert-manager/cluster-issuer.yaml, HTTP-01).
+# Applied by k8s/deploy.sh, which fills in ${APP_HOST}.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: listmates
+spec:
+  # http:// -> https://. Needed: the login cookie is Secure in production, so it only works over HTTPS.
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: listmates
+  namespace: listmates
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    # <namespace>-<name>@kubernetescrd. cert-manager's HTTP-01 challenge uses its own Ingress, so
+    # it is not redirected.
+    traefik.ingress.kubernetes.io/router.middlewares: listmates-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - ${APP_HOST}
+      secretName: listmates-tls
+  rules:
+    - host: ${APP_HOST}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

@@ -1,0 +1,100 @@
+# The FastAPI backend. Applied by k8s/deploy.sh, which fills in ${APP_HOST} (envsubst).
+# Settings come from the Secret listmates-backend (made by deploy.sh from backend/.env.production);
+# the values under `env` below win over the Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: listmates
+  labels:
+    app: backend
+spec:
+  # Exactly one process, on purpose: the monitoring metrics and alert state, the Calendar sync
+  # locks and the Google access-token caches live in memory in one process, and the scheduler
+  # (daily reset, monthly reports) must not run twice. Two replicas would split the metrics,
+  # double the alerts and run every nightly job twice.
+  replicas: 1
+  # Recreate, not a rolling update: stop the old pod before starting the new one, so two backends
+  # (and two schedulers) never run at the same time. An update means a few seconds of downtime.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001 # the user in backend/Dockerfile
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/eminismayilzada/listmates-backend:latest
+          imagePullPolicy: Always # "latest": get the newest image on every (re)start
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: listmates-backend
+          env:
+            # Here, not only in the Secret: a missing line in .env.production must never make this a
+            # development server (which would put the mock users and seed lists in the database).
+            - name: APP_ENV
+              value: "production"
+            - name: MONGODB_DB
+              value: "listmates" # the database user may only use this database (k8s/mongodb)
+            - name: FRONTEND_URL
+              value: "https://${APP_HOST}"
+            - name: GOOGLE_REDIRECT_URI
+              value: "https://${APP_HOST}/api/v1/auth/google/callback"
+          # /health answers 200 only when MongoDB answers its ping (5 s timeout).
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 6
+            failureThreshold: 3
+          # Slower to give up than readiness: a short MongoDB outage takes the pod out of the Service,
+          # but only restarts it after about 2 minutes without an answer.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 6
+            failureThreshold: 6
+          resources: # sized for a 2 vCPU / 8 GiB VM shared with MongoDB, the frontend and Uptime Kuma
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: listmates
+  labels:
+    app: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
