@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom'
 import { LegalLinks } from '@/components/legal/LegalLinks'
 import { Toaster } from '@/components/ui/sonner'
 
+import { CalendarResultToast } from './CalendarResultToast'
 import { GoogleReconnectBanner } from './GoogleReconnectBanner'
 import { TopNav } from './TopNav'
 
@@ -18,6 +19,7 @@ export function AppLayout() {
         <LegalLinks />
       </footer>
       <Toaster theme="light" position="bottom-right" />
+      <CalendarResultToast />
     </div>
   )
 }

@@ -7,11 +7,14 @@ Sudoku keep streaks going, and AI turns your month into a short productivity rep
 
 **Live:** https://listmates-g7.austriaeast.cloudapp.azure.com
 
-> **Signing in:** anyone with a Google account can sign in. The Google app is published but not
-> verified by Google, so Google first shows **"Google hasn't verified this app"**. Click
-> **Advanced**, then **Go to ListMates (unsafe)**. On the next screen, tick the **Google Calendar**
-> permission so your tasks with a due date are synced to your calendar. An unverified app can have at
-> most 100 users.
+> **Signing in:** anyone with a Google account can sign in. Sign-in asks only for your name, email
+> and picture, so there is no warning page.
+>
+> **Google Calendar** is optional: connect it in **Settings** so your tasks with a due date appear in
+> your calendar and you can schedule group meetings. The Google app is published but not verified by
+> Google, so for Calendar Google shows **"Google hasn't verified this app"**: click **Advanced**, then
+> **Go to ListMates (unsafe)**, and tick the Calendar permission. An unverified app can have at most
+> 100 users.
 >
 > [Privacy policy](https://listmates-g7.austriaeast.cloudapp.azure.com/privacy) ·
 > [Terms of service](https://listmates-g7.austriaeast.cloudapp.azure.com/terms)
@@ -55,10 +58,10 @@ the `#` numbers are GitHub issues.
 - Reports are emailed from the app's own sender account; you can turn emails off in Settings (#16).
 
 **Google Calendar, Meet and Gmail**
-- Tasks with a due date are synced to your Google Calendar (#14).
-- Any group member can schedule a group meeting with a Google Meet link; Google emails every member an invitation (#15).
-- Emails (nudges and monthly reports) are sent through Gmail from the app's own sender account (#16). Sign-in asks users only for Calendar access, never for Gmail.
-- If Google stops accepting your sign-in, a banner asks you to reconnect.
+- Connect Google Calendar in Settings (separately from sign-in, and you can disconnect it there); then tasks with a due date are synced to your calendar (#14).
+- Any group member with Calendar connected can schedule a group meeting with a Google Meet link; Google emails every member an invitation (#15).
+- Emails (nudges and monthly reports) are sent through Gmail from the app's own sender account (#16). Users are never asked for Gmail access.
+- If Google stops accepting your Calendar connection, a banner asks you to reconnect it.
 
 **Weather**
 - A 4-day forecast for Baku on **My lists**, and the forecast next to tasks due in the next 16 days, from Open-Meteo (#20).

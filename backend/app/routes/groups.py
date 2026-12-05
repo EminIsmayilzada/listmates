@@ -10,8 +10,8 @@ from fastapi import APIRouter, Depends, Request
 
 from app import google_api, meetings, store
 from app.auth import get_current_user
-from app.envelope import (forbidden, google_reconnect_needed, google_unavailable, group_not_found, success,
-                          validation_error)
+from app.envelope import (calendar_not_connected, forbidden, google_reconnect_needed, google_unavailable,
+                          group_not_found, success, validation_error)
 from app.notify import notify
 from app.validation import (MAX_MEETING_MINUTES, MAX_MEETING_TITLE, MIN_MEETING_MINUTES, MIN_MEETING_TITLE,
                             check_group_body, check_group_patch_body, check_meeting_body, check_object_id,
@@ -146,7 +146,9 @@ async def schedule_meeting(group_id: str, request: Request, user: dict = Depends
                                                 fields["durationMinutes"])
     except google_api.GoogleNotConfigured:
         raise google_unavailable() from None
-    except (google_api.GoogleNotConnected, google_api.GoogleReconnectNeeded):
+    except google_api.GoogleNotConnected:  # never connected Calendar, or disconnected it
+        raise calendar_not_connected() from None
+    except google_api.GoogleReconnectNeeded:
         raise google_reconnect_needed() from None
     except google_api.GoogleApiError as error:
         logger.warning("Meeting for group %s failed (%s, %s)", group_id, type(error).__name__, error.status)

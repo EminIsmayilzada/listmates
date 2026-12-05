@@ -29,9 +29,9 @@ class User(Document):
     bio: str = ""
     socialLinks: dict[str, str] = Field(default_factory=dict)  # e.g. {"github": "https://..."}
 
-    # Secret: never return it from the API and never log it.
+    # Secret: never return it from the API and never log it. Set only by Connect Google Calendar.
     googleRefreshToken: str | None = None
-    googleReconnectNeeded: bool = False  # Google refused the token; ask the user to sign in again
+    googleReconnectNeeded: bool = False  # Google refused the token; ask the user to connect Calendar again
     emailOptOut: bool = False  # no Gmail reminders
 
     # Streaks (daily tasks and games). Dates are "YYYY-MM-DD" in Asia/Baku.

@@ -52,7 +52,7 @@ export function LoginPage() {
             </a>
           </Button>
           <p className="text-xs text-muted-foreground">
-            We ask for Google Calendar access so your dated tasks can appear in your calendar.
+            We only get your name, email and picture. You can connect Google Calendar later in Settings.
           </p>
         </CardContent>
       </Card>

@@ -28,7 +28,8 @@ export const MEETING_DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240] as const
 
 /**
  * Schedule a Google Meet meeting in your own Google Calendar; Google emails every member an invitation.
- * start is Baku time, "YYYY-MM-DDTHH:MM". GOOGLE_RECONNECT_NEEDED (409) means: sign in with Google again.
+ * start is Baku time, "YYYY-MM-DDTHH:MM". 409 CALENDAR_NOT_CONNECTED: connect Google Calendar first;
+ * 409 GOOGLE_RECONNECT_NEEDED: Google refused the stored token, so connect it again.
  */
 export function scheduleMeeting(groupId: string, fields: { title: string; start: string; durationMinutes: number }) {
   return api.post<Meeting>(`/groups/${encodeURIComponent(groupId)}/meetings`, fields)

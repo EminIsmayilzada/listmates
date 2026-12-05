@@ -93,16 +93,21 @@ def test_login_redirects_to_google_with_the_right_parameters(client):
     assert params["client_id"] == "test-client-id.apps.googleusercontent.com"
     assert params["redirect_uri"] == "http://testserver" + CALLBACK
     assert params["response_type"] == "code"
-    assert params["scope"].split() == ["openid", "email", "profile",
-                                       "https://www.googleapis.com/auth/calendar.events"]
-    assert params["access_type"] == "offline"
-    assert params["prompt"] == "consent"
+    # Only basic scopes, so Google shows no "hasn't verified this app" page. Calendar has its own
+    # connect flow (tests/test_calendar_connect.py); Gmail is never asked for.
+    assert params["scope"].split() == ["openid", "email", "profile"]
+    assert "calendar" not in params["scope"] and "gmail" not in params["scope"]
+    assert "access_type" not in params  # no refresh token at sign-in
+    assert params["prompt"] == "select_account"
+    assert params["include_granted_scopes"] == "true"
     assert len(params["state"]) >= 32
-    assert "gmail" not in params["scope"]  # emails come from the sender account (scripts/gmail_authorize.py)
 
-    state_cookie = cookie_header(response, "listmates_oauth_state").lower()
-    assert f"listmates_oauth_state={params['state']}".lower() in state_cookie
-    assert "httponly" in state_cookie and "samesite=lax" in state_cookie
+    state_cookie = cookie_header(response, "listmates_oauth_state")
+    assert "httponly" in state_cookie.lower() and "samesite=lax" in state_cookie.lower()
+    signed = state_cookie.split(";")[0].split("=", 1)[1]
+    flow = jwt.decode(signed, TEST_JWT_SECRET, algorithms=["HS256"])
+    assert flow["state"] == params["state"] and flow["flow"] == "login"
+    assert flow["exp"] - flow["iat"] == 10 * 60
 
 
 def test_login_gives_a_new_state_every_time(client):
@@ -129,7 +134,7 @@ def test_first_sign_in_creates_the_user_and_sets_the_login_cookie(client, google
     assert user.id.startswith("user_")
     assert (user.name, user.email, user.avatarUrl) == ("Nigar Aliyeva", "nigar@example.com",
                                                         "https://example.com/nigar.png")
-    assert user.googleRefreshToken == "fake-refresh"
+    assert user.googleRefreshToken is None  # Calendar is connected separately
     assert user.googleReconnectNeeded is False
 
     session = cookie_header(response, SESSION_COOKIE)
@@ -155,7 +160,6 @@ def test_signing_in_again_updates_the_same_user(client, google):
     client.portal.call(mark_reconnect)
 
     google.profile.update(name="Nigar A.", picture="https://example.com/new.png")
-    google.tokens["refresh_token"] = "newer-refresh"
     finish_login(client, start_login(client))
 
     async def count():
@@ -164,15 +168,35 @@ def test_signing_in_again_updates_the_same_user(client, google):
     user = find_user(client, googleSub="google-123")
     assert user.id == first.id
     assert (user.name, user.avatarUrl) == ("Nigar A.", "https://example.com/new.png")
-    assert user.googleRefreshToken == "newer-refresh"
-    assert user.googleReconnectNeeded is False
+    # Signing in doesn't reconnect Calendar: the banner stays until they connect it in Settings.
+    assert user.googleReconnectNeeded is True
 
 
-def test_keeps_the_old_refresh_token_when_google_sends_none(client, google):
+def test_sign_in_keeps_an_existing_refresh_token(client, google):
+    """Users who gave Calendar before (or connected it in Settings) keep it, whatever Google sends."""
     finish_login(client, start_login(client))
+
+    async def give_calendar():
+        await User.get_motor_collection().update_one({"googleSub": "google-123"},
+                                                     {"$set": {"googleRefreshToken": "calendar-refresh"}})
+    client.portal.call(give_calendar)
+
+    google.tokens["refresh_token"] = "sign-in-refresh"  # even if Google sent one, it is not stored
+    finish_login(client, start_login(client))
+    assert find_user(client, googleSub="google-123").googleRefreshToken == "calendar-refresh"
     del google.tokens["refresh_token"]
     finish_login(client, start_login(client))
-    assert find_user(client, googleSub="google-123").googleRefreshToken == "fake-refresh"
+    assert find_user(client, googleSub="google-123").googleRefreshToken == "calendar-refresh"
+    assert client.get("/api/v1/auth/me").json()["data"]["calendarConnected"] is True
+
+
+def test_changed_state_cookie_is_refused(client, google):
+    state = start_login(client)
+    client.cookies.set("listmates_oauth_state", "not-a-signed-cookie", domain="testserver.local",
+                       path="/api/v1/auth/google")
+    response = finish_login(client, state)
+    assert response.headers["location"] == FRONTEND + "/login?error=invalid_state"
+    assert google.codes == []
 
 
 def test_links_an_existing_account_with_the_same_email(client, google):

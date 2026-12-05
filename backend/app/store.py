@@ -293,6 +293,12 @@ async def list_for_calendar(list_id: str) -> dict | None:
                        "calendarEventId": item.calendarEventId} for item in doc.items]}
 
 
+async def owned_list_ids(owner_id: str) -> list[str]:
+    """The IDs of every list this user owns (their group lists too), for app/calendar_sync.py."""
+    found = await TodoList.get_motor_collection().find({"ownerId": owner_id}, {"_id": 1}).to_list(length=None)
+    return [doc["_id"] for doc in found]
+
+
 async def set_calendar_event_id(list_id: str, item_id: str, event_id: str | None) -> bool:
     """Save (or clear, with None) the task's Google Calendar event ID. updatedAt stays the same:
     nobody edited the list. False if the list no longer has that task."""
@@ -591,12 +597,14 @@ async def get_people(user_ids: list[str]) -> list[dict]:
 def _own_user_to_api(doc: User) -> dict:
     """The signed-in user's own account, for GET /auth/me.
 
-    googleSub and googleRefreshToken are never returned, not even to the user.
+    googleSub and googleRefreshToken are never returned, not even to the user. calendarConnected is
+    true while a refresh token is stored that Google has not refused.
     """
     return {
         "id": doc.id, "name": doc.name, "email": doc.email, "role": doc.role,
         "avatarUrl": doc.avatarUrl, "bio": doc.bio, "socialLinks": doc.socialLinks,
         "emailOptOut": doc.emailOptOut, "googleReconnectNeeded": doc.googleReconnectNeeded,
+        "calendarConnected": bool(doc.googleRefreshToken) and not doc.googleReconnectNeeded,
         "currentStreak": doc.currentStreak, "longestStreak": doc.longestStreak,
         "createdAt": _format_time(doc.createdAt),
     }
@@ -607,34 +615,26 @@ async def get_user(user_id: str) -> dict | None:
     return None if doc is None else _own_user_to_api(doc)
 
 
-async def save_google_user(google_sub: str, email: str, name: str, avatar_url: str | None,
-                           refresh_token: str | None) -> dict:
+async def save_google_user(google_sub: str, email: str, name: str, avatar_url: str | None) -> dict:
     """Create or update the user who just signed in with Google, and return their account.
 
     Found by googleSub first; else an existing account with the same email that never used Google
     is linked; else a new user is made (ID user_<hex>, see app/models/user.py). Name and avatar come
-    from Google every time. The refresh token is replaced only when Google sends a new one.
+    from Google every time. Sign-in never changes the Calendar refresh token or the reconnect flag:
+    those belong to Connect Google Calendar (save_calendar_token, clear_calendar_token).
     """
     doc = await User.find_one({"googleSub": google_sub})
     if doc is None:
         doc = await User.find_one({"email": email, "googleSub": None})
 
     if doc is None:
-        doc = User(name=name, email=email, googleSub=google_sub, avatarUrl=avatar_url,
-                   googleRefreshToken=refresh_token)
+        doc = User(name=name, email=email, googleSub=google_sub, avatarUrl=avatar_url)
         await doc.insert()
         return _own_user_to_api(doc)
 
-    doc.googleSub = google_sub
-    doc.name = name
-    doc.email = email
-    doc.avatarUrl = avatar_url
-    if refresh_token:
-        doc.googleRefreshToken = refresh_token
-    doc.googleReconnectNeeded = False  # they just gave consent again
-    doc.updatedAt = utcnow()
-    await doc.save()
-    return _own_user_to_api(doc)
+    await User.get_motor_collection().update_one({"_id": doc.id}, {"$set": {
+        "googleSub": google_sub, "name": name, "email": email, "avatarUrl": avatar_url, "updatedAt": utcnow()}})
+    return await get_user(doc.id)
 
 
 async def emails_of(user_ids: list[str]) -> list[str]:
@@ -659,9 +659,31 @@ async def get_google_account(user_id: str) -> dict | None:
     return {"refreshToken": doc.googleRefreshToken, "reconnectNeeded": doc.googleReconnectNeeded}
 
 
+async def google_sub_of(user_id: str) -> str | None:
+    """The user's Google account ID, to check that Connect Google Calendar used the same account."""
+    doc = await User.get(user_id)
+    return None if doc is None else doc.googleSub
+
+
+async def save_calendar_token(user_id: str, refresh_token: str) -> None:
+    """The user connected Google Calendar: store the new refresh token (secret) and clear the
+    reconnect flag."""
+    await User.get_motor_collection().update_one({"_id": user_id}, {"$set": {
+        "googleRefreshToken": refresh_token, "googleReconnectNeeded": False, "updatedAt": utcnow()}})
+
+
+async def clear_calendar_token(user_id: str) -> str | None:
+    """The user disconnected Google Calendar: forget the refresh token and return it (to revoke it
+    at Google), or None if none was stored."""
+    doc = await User.get_motor_collection().find_one_and_update(
+        {"_id": user_id},
+        {"$set": {"googleRefreshToken": None, "googleReconnectNeeded": False, "updatedAt": utcnow()}})
+    return None if doc is None else doc.get("googleRefreshToken")
+
+
 async def set_google_reconnect_needed(user_id: str, refresh_token: str) -> None:
-    """Google refused this refresh token: ask the user to sign in again. Only if it is still the
-    stored token, so a new sign-in that happened meanwhile is not undone."""
+    """Google refused this refresh token: ask the user to connect Google Calendar again. Only if it is
+    still the stored token, so a new connect that happened meanwhile is not undone."""
     await User.get_motor_collection().update_one(
         {"_id": user_id, "googleRefreshToken": refresh_token},
         {"$set": {"googleReconnectNeeded": True, "updatedAt": utcnow()}})

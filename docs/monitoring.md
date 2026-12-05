@@ -37,7 +37,7 @@ Notes on the rules:
   be used (wrong JSON shape) records `ai_success`, `ai_failure` and `ai_unusable`. The rule counts it
   once, as one failed call: calls = `ai_success` + `ai_failure` - `ai_unusable`.
 - `google_refresh`: a user who revoked access (`invalid_grant`) is the user's own state, not our
-  failure, so it is not counted. Those users see the Reconnect Google banner instead.
+  failure, so it is not counted. Those users see the Reconnect banner (Google Calendar) instead.
 
 ### When messages are sent
 

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { CalendarSettings } from '@/components/calendar/CalendarSettings'
 import { FieldError } from '@/components/lists/FieldError'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,7 +16,7 @@ import { errorMessage, fieldError } from '@/lib/errors'
 import type { CurrentUser, SocialLinks } from '@/lib/types'
 import { MAX_BIO_LENGTH, SOCIAL_LINKS, updateProfile, userKey } from '@/lib/users'
 
-/** /settings: bio, social links and whether ListMates may email you (PATCH /me). */
+/** /settings: bio, social links and whether ListMates may email you (PATCH /me), and Google Calendar. */
 export function SettingsPage() {
   const { user } = useAuth()
   if (!user) return null
@@ -28,6 +29,7 @@ export function SettingsPage() {
         </Link>
       </div>
       <SettingsForm key={user.id} user={user} />
+      <CalendarSettings user={user} />
     </section>
   )
 }

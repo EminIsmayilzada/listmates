@@ -52,8 +52,9 @@ export function TermsPage() {
 
       <LegalSection title="Google services">
         <p>
-          Calendar events and Google Meet links are created in your Google account, so Google's own terms apply to
-          them as well. You can remove ListMates' access on your{' '}
+          If you connect Google Calendar, calendar events and Google Meet links are created in your Google account,
+          so Google's own terms apply to them as well. You can disconnect Calendar in Settings, or remove ListMates'
+          access on your{' '}
           <ExternalLink href="https://myaccount.google.com/permissions">Google Account permissions page</ExternalLink>.
         </p>
       </LegalSection>

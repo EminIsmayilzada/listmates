@@ -9,8 +9,9 @@ FastAPI BackgroundTasks after the list is saved, so Google can never break or sl
 - a new dueDate creates the event; a changed dueDate or text updates it;
 - a removed dueDate, a deleted task or a deleted list deletes it;
 - done tasks keep their event.
-Owners without Google (no refresh token) are skipped before any HTTP call. Errors are logged with
-the list ID, item ID and error type only.
+Owners who have not connected Google Calendar (no refresh token) are skipped before any HTTP call.
+When someone connects it, sync_owner_lists() brings all their lists in at once. Errors are logged
+with the list ID, item ID and error type only.
 """
 import asyncio
 import logging
@@ -67,7 +68,7 @@ async def sync_list_events(list_id: str, old_items: list[dict], new_items: list[
     except google_api.GoogleNotConnected:
         return  # the owner never connected Google: nothing to do
     except google_api.GoogleReconnectNeeded:
-        logger.info("Calendar sync for %s skipped: the owner must sign in with Google again", list_id)
+        logger.info("Calendar sync for %s skipped: the owner must connect Google Calendar again", list_id)
     except Exception as error:  # a background task must never raise
         logger.warning("Calendar sync for %s failed (%s)", list_id, type(error).__name__)
 
@@ -97,6 +98,35 @@ async def _sync(list_id: str, old_items: list[dict], new_items: list[dict], owne
                 continue
             await _for_item(list_id, item["id"],
                             _sync_item(owner_id, list_id, current["title"], item, event_ids[item["id"]]))
+
+
+async def sync_owner_lists(owner_id: str) -> None:
+    """After the user connects Google Calendar: give every task with a due date in their own lists
+    its event. A task that already has one is updated, not given a second one (its dueDate or text
+    may have changed while Calendar was disconnected; an event deleted in Google is made again). A
+    stale event of a task whose dueDate was removed is deleted. Never raises."""
+    try:
+        await google_api.get_access_token(owner_id)
+        for list_id in await store.owned_list_ids(owner_id):
+            await _sync_whole_list(list_id, owner_id)
+    except google_api.GoogleNotConnected:
+        return
+    except google_api.GoogleReconnectNeeded:
+        logger.info("Calendar sync of %s's lists stopped: Google refused the new token", owner_id)
+    except Exception as error:  # a background task must never raise
+        logger.warning("Calendar sync of %s's lists failed (%s)", owner_id, type(error).__name__)
+
+
+async def _sync_whole_list(list_id: str, owner_id: str) -> None:
+    async with _locks[list_id]:
+        current = await store.list_for_calendar(list_id)
+        if current is None or current["ownerId"] != owner_id:  # deleted (or moved) meanwhile
+            return
+        for item in current["items"]:
+            if item["dueDate"] is None and item["calendarEventId"] is None:
+                continue
+            await _for_item(list_id, item["id"],
+                            _sync_item(owner_id, list_id, current["title"], item, item["calendarEventId"]))
 
 
 async def _for_item(list_id: str, item_id: str, work) -> None:
