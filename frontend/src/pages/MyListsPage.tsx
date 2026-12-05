@@ -20,6 +20,7 @@ import { NewListDialog } from '@/components/lists/NewListDialog'
 import { RenameListDialog } from '@/components/lists/RenameListDialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { WeatherWidget } from '@/components/weather/WeatherWidget'
 import { fetchMyLists, MY_LISTS_KEY, PUBLIC_LIST_LIMIT, reorderLists } from '@/lib/lists'
 import type { TodoList } from '@/lib/types'
 
@@ -75,6 +76,8 @@ export function MyListsPage() {
         </div>
         <NewListDialog />
       </div>
+
+      <WeatherWidget />
 
       {lists.isPending && <ListGridSkeleton />}
 

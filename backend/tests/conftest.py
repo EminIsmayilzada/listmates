@@ -8,7 +8,7 @@ import mongomock  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import google_api, store, telegram  # noqa: E402
+from app import google_api, store, telegram, weather  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -32,25 +32,31 @@ def _offline(request):
 
 @pytest.fixture(autouse=True)
 def no_real_google():
-    """No test ever calls Google or Telegram: every app/google_api.py and app/telegram.py request
-    fails as if offline, unless a test puts in its own fake (tests/test_calendar_sync.py,
-    tests/test_monitoring.py). Cached access tokens never leak between tests.
+    """No test ever calls Google, Telegram or Open-Meteo: every app/google_api.py, app/telegram.py
+    and app/weather.py request fails as if offline, unless a test puts in its own fake
+    (tests/test_calendar_sync.py, tests/test_monitoring.py, tests/test_weather.py). Cached access
+    tokens and forecasts never leak between tests.
 
     Not with monkeypatch: an autouse fixture that used it would make monkeypatch start before
     `client`, so tests that patch db.client would only be undone after the app shuts down."""
     real_make_client = google_api._make_client
     real_telegram_client = telegram._make_client
+    real_weather_client = weather._make_client
     # A developer's real Gmail sender and Telegram bot in backend/.env must never be used by the tests either.
     real_gmail = (settings.GMAIL_SENDER_REFRESH_TOKEN, settings.GMAIL_SENDER_EMAIL)
     real_telegram = (settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID)
     google_api._make_client = lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(_offline))
     telegram._make_client = lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(_offline))
+    weather._make_client = lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(_offline))
     settings.GMAIL_SENDER_REFRESH_TOKEN, settings.GMAIL_SENDER_EMAIL = "", ""
     settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID = "", ""
     google_api.clear_cache()
+    weather.clear_cache()
     yield
     google_api._make_client = real_make_client
     telegram._make_client = real_telegram_client
+    weather._make_client = real_weather_client
+    weather.clear_cache()
     settings.GMAIL_SENDER_REFRESH_TOKEN, settings.GMAIL_SENDER_EMAIL = real_gmail
     settings.TELEGRAM_BOT_TOKEN, settings.TELEGRAM_CHAT_ID = real_telegram
     google_api.clear_cache()
