@@ -55,7 +55,8 @@ seconds of downtime.
 2. **Google Cloud knows the production address.** Open **Google Auth Platform -> Clients -> our
    client** and add this to **Authorized redirect URIs**:
    `https://listmates-g7.austriaeast.cloudapp.azure.com/api/v1/auth/google/callback`
-   While the app is in *Testing* mode, only its test users can sign in.
+   The app is **published** (Google Auth Platform -> **Audience** -> *In production*) but not
+   verified by Google. See [The Google app is published](#the-google-app-is-published-not-verified).
 3. **The DNS name points at the VM.** In the Azure portal, open the VM's public IP ->
    **Configuration** -> **DNS name label** (`listmates-g7`). `nslookup listmates-g7.austriaeast.cloudapp.azure.com`
    must give `74.148.50.37`. Let's Encrypt checks the name over port 80, so port 80 must stay open.
@@ -91,6 +92,9 @@ nano backend/.env.production
 - Fill in the secrets: Google client ID and secret, a **new** `JWT_SECRET`, the AI key, and the
   Gmail and Telegram values. To make a JWT secret:
   `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`
+- `GMAIL_SENDER_REFRESH_TOKEN` must come from `scripts/gmail_authorize.py` run **after** the app
+  was published. A token made in Testing mode stops working after 7 days. See
+  [The Google app is published](#the-google-app-is-published-not-verified).
 - Leave `MONGODB_URI` empty. `deploy.sh` fills in the in-cluster MongoDB with the password from
   the Secret `listmates-db-password`, so the password exists in one place only:
   `mongodb://listmates:<password>@listmates-db-0.listmates-db-svc.mongodb.svc.cluster.local:27017/listmates?authSource=admin&replicaSet=listmates-db`.
@@ -162,6 +166,40 @@ who opens the page can create it. If it first asks which database to use, choose
 certificates for nip.io names. If Let's Encrypt refuses with a rate-limit error, use
 `KUMA_HOST=74-148-50-37.sslip.io` (the same idea, another domain) and run `deploy.sh` again.
 
+### The Google app is published (not verified)
+
+The Google app (Google Auth Platform -> **Audience**) is **In production** but not verified by Google:
+
+- Anyone with a Google account can sign in. Google first shows "Google hasn't verified this app":
+  click **Advanced**, then **Go to ListMates (unsafe)**, and tick the Calendar permission.
+- An unverified app can have at most 100 users. Verification would remove the warning and the
+  limit, but it needs a review by Google, which we have not asked for.
+
+**Why we published it.** In *Testing* mode Google lets only the listed test users sign in, and
+their refresh tokens expire after **7 days**. Every week each user's Calendar sync stopped (they
+got the Reconnect Google banner), and so did all email, because the Gmail sender's token expired
+too. Refresh tokens made after publishing don't have that limit.
+
+**After publishing, make the Gmail sender token again.** A token made in Testing mode still
+expires 7 days after it was made. Make a new one:
+
+1. On your own computer (the script needs a browser), in `backend/`. `backend/.env` must have the
+   same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as production: a refresh token only works with
+   the client that made it. `http://localhost:8765/` must be in the client's **Authorized
+   redirect URIs**.
+   ```bash
+   python scripts/gmail_authorize.py
+   ```
+2. Sign in with the **sender** account and allow sending email (go past the "hasn't verified"
+   screen as above). The script prints `GMAIL_SENDER_REFRESH_TOKEN`.
+3. On the VM, put it into `backend/.env.production`, together with `GMAIL_SENDER_EMAIL`, with
+   `nano`. Never paste the token into chat, an issue or a commit.
+4. Run `bash k8s/deploy.sh`. It updates the Secret and restarts the backend.
+5. Check it: on the Report page, email a report to yourself.
+
+Users who signed in while the app was in Testing mode have the same 7-day tokens. When theirs
+expires they see the Reconnect Google banner and sign in once more. Their new token lasts.
+
 ### Updates
 
 - **New code:** merge the pull request. The workflow pushes new `latest` images in a few minutes.
@@ -185,6 +223,7 @@ certificates for nip.io names. If Let's Encrypt refuses with a rate-limit error,
 | Backend `CrashLoopBackOff` at start | A setting is wrong, e.g. `APP_ENV` not one of development, test or production. The log says which. |
 | Browser warns about the certificate | `kubectl get certificate,challenge -A` and `kubectl describe challenge -A`. Port 80 open? Does the name resolve to the VM? |
 | Google says `redirect_uri_mismatch` | The production callback URL is missing in Google Cloud (step 1). |
+| No emails arrive; the backend log says "Gmail refused GMAIL_SENDER_REFRESH_TOKEN (invalid_grant)" | The sender token expired or was revoked, or it was made with another OAuth client. Make it again ([The Google app is published](#the-google-app-is-published-not-verified)). |
 | Signed in, but sent back to the login page | Open the site with `https://`. Is the `FRONTEND_URL` host the one in the browser? |
 
 Useful commands:
