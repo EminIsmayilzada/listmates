@@ -172,6 +172,7 @@ def test_bad_ai_shape_gives_ai_null_and_records_a_failure(client, fake_ai, answe
     assert report["text"] == ""
     assert "stats" in report
     assert metrics.count("ai_failure", minutes=5) == 1
+    assert metrics.count("ai_unusable", minutes=5) == 1  # so monitoring counts this call once
 
 
 def test_long_ai_strings_are_cut(client, fake_ai):
