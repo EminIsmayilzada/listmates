@@ -94,11 +94,11 @@ def test_login_redirects_to_google_with_the_right_parameters(client):
     assert params["redirect_uri"] == "http://testserver" + CALLBACK
     assert params["response_type"] == "code"
     assert params["scope"].split() == ["openid", "email", "profile",
-                                       "https://www.googleapis.com/auth/calendar.events",
-                                       "https://www.googleapis.com/auth/gmail.send"]
+                                       "https://www.googleapis.com/auth/calendar.events"]
     assert params["access_type"] == "offline"
     assert params["prompt"] == "consent"
     assert len(params["state"]) >= 32
+    assert "gmail" not in params["scope"]  # emails come from the sender account (scripts/gmail_authorize.py)
 
     state_cookie = cookie_header(response, "listmates_oauth_state").lower()
     assert f"listmates_oauth_state={params['state']}".lower() in state_cookie

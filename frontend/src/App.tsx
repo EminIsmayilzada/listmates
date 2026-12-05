@@ -10,9 +10,11 @@ import { LoginPage } from '@/pages/LoginPage'
 import { MyListsPage } from '@/pages/MyListsPage'
 import { MyTasksPage } from '@/pages/MyTasksPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { PrivacyPage } from '@/pages/PrivacyPage'
 import { OwnProfileRedirect, ProfilePage } from '@/pages/ProfilePage'
 import { SearchPage } from '@/pages/SearchPage'
 import { SettingsPage } from '@/pages/SettingsPage'
+import { TermsPage } from '@/pages/TermsPage'
 
 // Pages inside the app layout (top navigation).
 const appPages: RouteObject[] = [
@@ -46,6 +48,9 @@ const appPages: RouteObject[] = [
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  // Public, without signing in: Google's app verification needs them, and so do visitors.
+  { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/terms', element: <TermsPage /> },
   {
     // Everything else needs a signed-in user; RequireAuth sends others to /login.
     element: <RequireAuth />,

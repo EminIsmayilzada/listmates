@@ -16,13 +16,14 @@ AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
-# Calendar (#14, #15) and Gmail (#16) are asked for at sign-in, so one consent covers everything.
+# Calendar (#14, #15) is asked for at sign-in, so one consent covers it. Users are never asked for
+# Gmail: every email (#16) is sent from the app's own sender account, which gives gmail.send once
+# through scripts/gmail_authorize.py.
 SCOPES = [
     "openid",
     "email",
     "profile",
     "https://www.googleapis.com/auth/calendar.events",
-    "https://www.googleapis.com/auth/gmail.send",
 ]
 
 TIMEOUT_SECONDS = 10
@@ -43,7 +44,7 @@ def build_login_url(state: str) -> str:
         "redirect_uri": settings.GOOGLE_REDIRECT_URI,
         "response_type": "code",
         "scope": " ".join(SCOPES),
-        "access_type": "offline",  # also give us a refresh token, for Calendar and Gmail later
+        "access_type": "offline",  # also give us a refresh token, for Calendar later
         "prompt": "consent",  # always show consent, so Google always sends a new refresh token
         "include_granted_scopes": "true",
         "state": state,

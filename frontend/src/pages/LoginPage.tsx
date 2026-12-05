@@ -1,6 +1,7 @@
 import { Navigate, useSearchParams } from 'react-router-dom'
 
 import { FullPageMessage } from '@/components/auth/FullPageMessage'
+import { LegalLinks } from '@/components/legal/LegalLinks'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { GOOGLE_LOGIN_URL, useAuth } from '@/hooks/useAuth'
@@ -24,7 +25,7 @@ export function LoginPage() {
   if (user) return <Navigate to="/lists" replace />
 
   return (
-    <main className="grid min-h-svh place-items-center p-4">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-4">
       <Card className="w-full max-w-sm">
         <CardContent className="flex flex-col items-center gap-5 py-4 text-center">
           <span className="grid size-12 place-items-center rounded-xl bg-teal text-2xl font-extrabold text-white" aria-hidden="true">
@@ -55,6 +56,9 @@ export function LoginPage() {
           </p>
         </CardContent>
       </Card>
+      <footer>
+        <LegalLinks />
+      </footer>
     </main>
   )
 }
