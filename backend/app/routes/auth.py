@@ -26,8 +26,12 @@ STATE_COOKIE = "listmates_oauth_state"
 STATE_COOKIE_PATH = "/api/v1/auth/google"
 STATE_MAX_AGE = 10 * 60  # seconds to finish the Google screen
 
-# Sunday's production settings (#28) turn on Secure for both cookies (HTTPS only).
-COOKIE_SECURE = False
+
+def cookie_secure() -> bool:
+    """Secure (sent over HTTPS only) for both cookies in production, where the site is served over
+    HTTPS (k8s/app/ingress.yaml). Not in development: http://localhost would never get them back.
+    Read on every request, so the tests can switch APP_ENV."""
+    return settings.APP_ENV == "production"
 
 
 def _frontend(path: str) -> str:
@@ -36,7 +40,7 @@ def _frontend(path: str) -> str:
 
 def _login_failed(reason: str) -> RedirectResponse:
     response = RedirectResponse(_frontend(f"/login?error={reason}"), status_code=302)
-    response.delete_cookie(STATE_COOKIE, path=STATE_COOKIE_PATH)
+    response.delete_cookie(STATE_COOKIE, path=STATE_COOKIE_PATH, secure=cookie_secure())
     return response
 
 
@@ -53,7 +57,7 @@ async def google_login():
     state = secrets.token_urlsafe(32)
     response = RedirectResponse(google_oauth.build_login_url(state), status_code=302)
     response.set_cookie(STATE_COOKIE, state, max_age=STATE_MAX_AGE, path=STATE_COOKIE_PATH,
-                        httponly=True, samesite="lax", secure=COOKIE_SECURE)
+                        httponly=True, samesite="lax", secure=cookie_secure())
     return response
 
 
@@ -87,8 +91,8 @@ async def google_callback(request: Request, code: str | None = None, state: str 
 
     response = RedirectResponse(_frontend("/"), status_code=302)
     response.set_cookie(SESSION_COOKIE, create_session_token(user["id"]), max_age=SESSION_MAX_AGE,
-                        path="/", httponly=True, samesite="lax", secure=COOKIE_SECURE)
-    response.delete_cookie(STATE_COOKIE, path=STATE_COOKIE_PATH)
+                        path="/", httponly=True, samesite="lax", secure=cookie_secure())
+    response.delete_cookie(STATE_COOKIE, path=STATE_COOKIE_PATH, secure=cookie_secure())
     return response
 
 
@@ -103,5 +107,5 @@ async def me(user: dict = Depends(get_current_user)):
 @router.post("/logout", summary="Sign out (removes the login cookie)")
 async def logout():
     response = success(None, "You are signed out.")
-    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=COOKIE_SECURE)
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=cookie_secure())
     return response

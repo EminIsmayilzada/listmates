@@ -1,0 +1,19 @@
+# Let's Encrypt certificates for every Ingress with the annotation
+#   cert-manager.io/cluster-issuer: letsencrypt-prod
+# HTTP-01: Let's Encrypt fetches a token over http://<host>/.well-known/acme-challenge/, which
+# cert-manager serves through Traefik, so port 80 must be open.
+# Applied by k8s/deploy.sh, which fills in ${ACME_EMAIL} (expiry warnings go there).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

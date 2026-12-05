@@ -6,7 +6,8 @@ from the models), then inserts:
 - an accepted follow: user-b follows user-a, so Leyla can see Aysel's network lists,
 - about two months of activity_events for user-a and user-b, so the monthly report has data.
 
-It refuses to run unless MONGODB_DB starts with "listmates", so it can never wipe another database.
+It refuses to run unless MONGODB_DB starts with "listmates", so it can never wipe another database,
+and it never runs with APP_ENV=production (the production database is called "listmates" too).
 The events come from a fixed random seed: the same day always gives the same data.
 
     python -m app.seed --copy-activity-to you@gmail.com
@@ -41,11 +42,16 @@ PROFILES = {
 
 
 class SeedRefused(Exception):
-    """MONGODB_DB is not a ListMates database."""
+    """MONGODB_DB is not a ListMates database, or this is production."""
 
 
 class CopyFailed(Exception):
     """--copy-activity-to: no user with that email, or no demo events to copy."""
+
+
+def check_not_production() -> None:
+    if settings.APP_ENV == "production":
+        raise SeedRefused("APP_ENV is production; the seed is for development databases only.")
 
 
 def check_database_name(name: str) -> None:
@@ -164,7 +170,8 @@ async def copy_activity(email: str) -> int:
 
 
 async def main(copy_activity_to: str | None = None) -> None:
-    check_database_name(settings.MONGODB_DB)  # before connecting at all
+    check_not_production()  # before connecting at all
+    check_database_name(settings.MONGODB_DB)
     if copy_activity_to is not None:
         await db.init_db()  # no dropping: the user's account and data stay
         try:

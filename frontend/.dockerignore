@@ -1,0 +1,12 @@
+# Keep the build context small and secret-free. npm ci installs node_modules inside the image.
+node_modules/
+dist/
+dist-ssr/
+.env
+.env.*
+*.local
+*.log
+.vite/
+coverage/
+Dockerfile
+.dockerignore

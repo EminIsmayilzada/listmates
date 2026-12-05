@@ -1,0 +1,14 @@
+# Keep the build context small and secret-free. Only requirements.txt and app/ are copied.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+.env.*
+tests/
+scripts/
+Dockerfile
+.dockerignore

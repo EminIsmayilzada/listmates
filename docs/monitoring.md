@@ -116,8 +116,8 @@ MongoDB answers its ping, and **503** when MongoDB does not.
    ```
    docker run -d --restart=always -p 3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:1
    ```
-   Then open http://localhost:3001 and create the admin account. In the cluster it runs from `k8s/`
-   (issue #28).
+   Then open http://localhost:3001 and create the admin account. On the server it runs from
+   `k8s/monitoring/uptime-kuma.yaml` at https://74.148.50.37.nip.io (`k8s/deploy.sh`, `k8s/README.md`).
 2. **Add the Telegram notification.** Go to **Settings -> Notifications -> Setup Notification**
    and choose **Notification Type: Telegram**. Paste the same **Bot Token** and **Chat ID** as above
    and press **Test**; a test message should arrive. Tick **Default enabled** and press **Save**.
@@ -126,8 +126,9 @@ MongoDB answers its ping, and **503** when MongoDB does not.
    - **Friendly Name:** ListMates API
    - **URL:** the backend's `/health`:
      - Uptime Kuma in Docker, backend on your machine: `http://host.docker.internal:8000/health`
-     - In the cluster: the backend Service's address, e.g. `http://<backend-service>:8000/health`
-     - From outside: the public URL
+     - On the server (recommended): the public URL, `https://listmates-g7.austriaeast.cloudapp.azure.com/health`.
+       It checks the whole path: DNS, TLS, Traefik and the backend.
+     - Only inside the cluster: `http://backend.listmates.svc.cluster.local:8000/health`
    - **Heartbeat Interval:** 60 seconds
    - **Retries:** 1, so one slow answer does not page anyone
    - **Accepted Status Codes:** 200-299. A 503 from `/health` counts as down.

@@ -1,5 +1,6 @@
 """App settings, read from environment variables and backend/.env."""
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,7 +14,10 @@ TIMEZONE = ZoneInfo("Asia/Baku")
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
-    APP_ENV: str = "development"  # development | test | production
+    # production: Secure cookies, no mock tokens, no seed data (app/main.py, app/auth.py,
+    # app/routes/auth.py). Any other value (e.g. "prod") stops the app at startup, so a typo can never
+    # turn a production server into a development one.
+    APP_ENV: Literal["development", "test", "production"] = "development"
     MONGODB_URI: str = ""
     MONGODB_DB: str = "listmates"
 
