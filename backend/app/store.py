@@ -637,6 +637,13 @@ async def save_google_user(google_sub: str, email: str, name: str, avatar_url: s
     return _own_user_to_api(doc)
 
 
+async def emails_of(user_ids: list[str]) -> list[str]:
+    """The email addresses of these users, in the same order; unknown IDs are left out. Only for
+    sending things to them through Google (meeting invitations): never return them from the API."""
+    found = {doc.id: doc.email for doc in await User.find({"_id": {"$in": list(user_ids)}}).to_list()}
+    return [found[user_id] for user_id in user_ids if user_id in found]
+
+
 async def get_google_account(user_id: str) -> dict | None:
     """The user's stored Google refresh token and reconnect flag, for app/google_api.py only.
     Secret: never return it from the API and never log it. None if the user does not exist."""

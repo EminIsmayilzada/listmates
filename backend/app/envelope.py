@@ -102,6 +102,17 @@ def ai_unavailable() -> ApiError:
                     "The AI helper isn't available right now. Please try again in a minute.")
 
 
+def google_reconnect_needed() -> ApiError:
+    """Google refused the user's stored token, or they never connected Google: sign in again."""
+    return ApiError(409, "GOOGLE_RECONNECT_NEEDED",
+                    "ListMates can't use your Google account right now. Sign in with Google again, then retry.")
+
+
+def google_unavailable() -> ApiError:
+    """A Google API call failed (or Google is not set up on this server)."""
+    return ApiError(503, "GOOGLE_UNAVAILABLE", "Google isn't available right now. Please try again in a minute.")
+
+
 def google_not_configured() -> ApiError:
     return ApiError(503, "GOOGLE_NOT_CONFIGURED",
                     "Google sign-in is not set up on this server. Fill in the GOOGLE_* and JWT_SECRET "

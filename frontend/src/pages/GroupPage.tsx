@@ -1,6 +1,7 @@
 import { ArrowLeftIcon, ListTodoIcon } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
+import { ScheduleMeetingDialog } from '@/components/groups/ScheduleMeetingDialog'
 import { NewListDialog } from '@/components/lists/NewListDialog'
 import { PublicListCard } from '@/components/people/PublicListCard'
 import { UserAvatar } from '@/components/people/UserAvatar'
@@ -58,7 +59,10 @@ export function GroupPage() {
               {data.memberCount} {data.memberCount === 1 ? 'member' : 'members'} · everyone can edit the group’s lists
             </p>
           </div>
-          <NewListDialog group={{ id: data.id, name: data.name }} />
+          <div className="flex flex-wrap gap-2">
+            <ScheduleMeetingDialog group={{ id: data.id, name: data.name }} />
+            <NewListDialog group={{ id: data.id, name: data.name }} />
+          </div>
         </div>
       </div>
 

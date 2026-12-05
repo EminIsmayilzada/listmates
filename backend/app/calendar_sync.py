@@ -23,7 +23,7 @@ from app.config import settings
 
 logger = logging.getLogger("listmates")
 
-EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+EVENTS_URL = google_api.CALENDAR_EVENTS_URL
 
 # One sync at a time per list. Two quick edits each start a sync; the second must see the event ID
 # the first one saved, or the task would get two events. (Per process: enough for one replica.)

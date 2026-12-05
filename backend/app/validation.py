@@ -5,9 +5,10 @@ so the client can mark every wrong field at once.
 """
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import urlparse
 
+from app.config import TIMEZONE
 from app.envelope import invalid_json, validation_error
 from app.games import words
 
@@ -486,3 +487,46 @@ def check_group_patch_body(body: dict) -> dict:
     if details:
         raise validation_error(details)
     return {"name": name, "addMemberIds": add_ids, "removeMemberIds": remove_ids}
+
+
+MEETING_FIELDS = ("title", "start", "durationMinutes")
+MIN_MEETING_TITLE, MAX_MEETING_TITLE = 3, 80
+MIN_MEETING_MINUTES, MAX_MEETING_MINUTES = 15, 240
+MEETING_START_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$")
+
+
+def _meeting_start(value, now: datetime, details: list) -> datetime | None:
+    """"YYYY-MM-DDTHH:MM" in Baku time, as an aware datetime; it must be in the future."""
+    moment = None
+    if isinstance(value, str) and MEETING_START_PATTERN.match(value):
+        try:
+            moment = datetime.strptime(value, "%Y-%m-%dT%H:%M").replace(tzinfo=TIMEZONE)
+        except ValueError:
+            pass  # e.g. 2026-02-30T10:00 or 25:00
+    if moment is None:
+        details.append({"field": "start", "message": "start must be a Baku date and time like 2026-12-20T15:00."})
+    elif moment <= now:
+        details.append({"field": "start", "message": "start must be in the future."})
+        return None
+    return moment
+
+
+def check_meeting_body(body: dict, now: datetime | None = None) -> dict:
+    """POST /groups/{id}/meetings: {title (3-80), start ("YYYY-MM-DDTHH:MM", Baku, future),
+    durationMinutes (15-240)}. Returns {title (trimmed), start (aware datetime), durationMinutes}."""
+    now = datetime.now(TIMEZONE) if now is None else now
+    details = [{"field": key, "message": "Unknown field."} for key in body if key not in MEETING_FIELDS]
+
+    title = body.get("title")
+    if not isinstance(title, str) or not MIN_MEETING_TITLE <= len(title.strip()) <= MAX_MEETING_TITLE:
+        details.append({"field": "title", "message": f"title must be {MIN_MEETING_TITLE} to "
+                                                     f"{MAX_MEETING_TITLE} characters."})
+    start = _meeting_start(body.get("start"), now, details)
+
+    minutes = body.get("durationMinutes")
+    if type(minutes) is not int or not MIN_MEETING_MINUTES <= minutes <= MAX_MEETING_MINUTES:
+        details.append({"field": "durationMinutes", "message": f"durationMinutes must be a whole number from "
+                                                               f"{MIN_MEETING_MINUTES} to {MAX_MEETING_MINUTES}."})
+    if details:
+        raise validation_error(details)
+    return {"title": title.strip(), "start": start, "durationMinutes": minutes}

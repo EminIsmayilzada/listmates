@@ -7,7 +7,8 @@ User.googleRefreshToken. get_access_token() swaps it at Google's token endpoint 
 access token and keeps that in memory until 60 seconds before it expires.
 
 Every error is a GoogleApiError; two kinds mean "this user can't be served right now":
-- GoogleNotConnected: no refresh token (e.g. the seed users) or Google is not set up here.
+- GoogleNotConnected: no refresh token (e.g. the seed users), or (GoogleNotConfigured) Google is
+  not set up on this server.
 - GoogleReconnectNeeded: Google refused the refresh token (invalid_grant: revoked, expired or the
   password changed). The user gets googleReconnectNeeded=true and must sign in again. This is the
   user's state, not a failure of ours, so it is not counted in app/metrics.py.
@@ -25,6 +26,8 @@ from app import metrics, store
 from app.config import settings
 from app.google_oauth import TOKEN_URL
 
+CALENDAR_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+
 TIMEOUT_SECONDS = 10
 EXPIRY_MARGIN_SECONDS = 60  # use a new access token this long before the old one expires
 DEFAULT_EXPIRES_IN = 3600  # Google's usual lifetime, if its answer leaves expires_in out
@@ -40,6 +43,10 @@ class GoogleApiError(Exception):
 
 class GoogleNotConnected(GoogleApiError):
     """The user has no Google refresh token, or Google is not set up on this server."""
+
+
+class GoogleNotConfigured(GoogleNotConnected):
+    """GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing: nobody's Google can be used here."""
 
 
 class GoogleReconnectNeeded(GoogleApiError):
@@ -81,7 +88,7 @@ async def get_access_token(user_id: str, now: float | None = None) -> str:
     if account["reconnectNeeded"]:  # already refused once; don't ask Google again until they sign in
         raise GoogleReconnectNeeded("The user must sign in with Google again")
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
-        raise GoogleNotConnected("Google is not set up on this server")
+        raise GoogleNotConfigured("Google is not set up on this server")
 
     access_token, expires_in = await _refresh(user_id, account["refreshToken"])
     _cache[user_id] = _CachedToken(access_token, now + max(expires_in - EXPIRY_MARGIN_SECONDS, 0))

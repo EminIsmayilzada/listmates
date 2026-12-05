@@ -4,13 +4,20 @@ Only members see a group (anyone else gets 404, like a missing group). Only the 
 it, change its members or delete it. Group lists are lists with visibility "group" and the group's
 groupId; every member can see and edit them.
 """
+import logging
+
 from fastapi import APIRouter, Depends, Request
 
-from app import store
+from app import google_api, meetings, store
 from app.auth import get_current_user
-from app.envelope import forbidden, group_not_found, success, validation_error
+from app.envelope import (forbidden, google_reconnect_needed, google_unavailable, group_not_found, success,
+                          validation_error)
 from app.notify import notify
-from app.validation import check_group_body, check_group_patch_body, check_object_id, parse_json_object
+from app.validation import (MAX_MEETING_MINUTES, MAX_MEETING_TITLE, MIN_MEETING_MINUTES, MIN_MEETING_TITLE,
+                            check_group_body, check_group_patch_body, check_meeting_body, check_object_id,
+                            parse_json_object)
+
+logger = logging.getLogger("listmates")
 
 router = APIRouter(prefix="/api/v1/groups", tags=["groups"])
 
@@ -29,6 +36,17 @@ GROUP_PATCH_DOCS = {"requestBody": {"required": True, "content": {"application/j
                          "description": "People who follow you (accepted)."},
         "removeMemberIds": {"type": "array", "items": {"type": "string"}}}},
     "example": {"name": "SE project team (final)", "addMemberIds": ["user-c"], "removeMemberIds": []},
+}}}}
+
+MEETING_BODY_DOCS = {"requestBody": {"required": True, "content": {"application/json": {
+    "schema": {"type": "object", "required": ["title", "start", "durationMinutes"], "additionalProperties": False,
+               "properties": {
+                   "title": {"type": "string", "minLength": MIN_MEETING_TITLE, "maxLength": MAX_MEETING_TITLE},
+                   "start": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$",
+                             "description": "Baku time, in the future, e.g. 2026-12-20T15:00"},
+                   "durationMinutes": {"type": "integer", "minimum": MIN_MEETING_MINUTES,
+                                       "maximum": MAX_MEETING_MINUTES}}},
+    "example": {"title": "Sprint planning", "start": "2026-12-20T15:00", "durationMinutes": 45},
 }}}}
 
 
@@ -115,3 +133,28 @@ async def delete_group(group_id: str, user: dict = Depends(get_current_user)):
     await get_led_group(user, group_id)
     moved = await store.delete_group(group_id)
     return success(None, f"Group deleted. Its {moved} {'list is' if moved == 1 else 'lists are'} now Personal.")
+
+
+@router.post("/{group_id}/meetings", status_code=201,
+             summary="Schedule a Google Meet meeting with the group (members)", openapi_extra=MEETING_BODY_DOCS)
+async def schedule_meeting(group_id: str, request: Request, user: dict = Depends(get_current_user)):
+    """The event goes into the caller's own Google Calendar; Google emails every member an invitation."""
+    group = await get_member_group(user, group_id)
+    fields = check_meeting_body(parse_json_object(await request.body()))
+    try:
+        meeting = await meetings.create_meeting(user["id"], group, fields["title"], fields["start"],
+                                                fields["durationMinutes"])
+    except google_api.GoogleNotConfigured:
+        raise google_unavailable() from None
+    except (google_api.GoogleNotConnected, google_api.GoogleReconnectNeeded):
+        raise google_reconnect_needed() from None
+    except google_api.GoogleApiError as error:
+        logger.warning("Meeting for group %s failed (%s, %s)", group_id, type(error).__name__, error.status)
+        raise google_unavailable() from None
+
+    start = fields["start"]
+    when = f"{start:%a} {start.day} {start:%b} at {start:%H:%M}"  # e.g. "Sun 20 Dec at 15:00" (Baku)
+    for member in group["memberIds"]:  # notify() skips the organizer
+        await notify(member, "meeting", actor_id=user["id"], group_id=group["id"], url=meeting["meetLink"],
+                     text=f"{user['name']} scheduled '{fields['title']}' on {when}")
+    return success(meeting, "Meeting scheduled. Google sent the invitations.", status_code=201)
