@@ -3,11 +3,12 @@ import os
 
 os.environ["APP_ENV"] = "test"  # use mongomock, never a real database
 
+import httpx2  # noqa: E402
 import mongomock  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import store  # noqa: E402
+from app import google_api, store  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -22,6 +23,25 @@ def _create_indexes(self, indexes, session=None):
 mongomock.collection.Collection.create_indexes = _create_indexes
 
 TOKENS = {"a": "user-a-token", "b": "user-b-token", "admin": "admin-token"}
+
+
+def _offline(request):
+    raise httpx2.ConnectError("Google is not reachable in tests", request=request)
+
+
+@pytest.fixture(autouse=True)
+def no_real_google():
+    """No test ever calls Google: every app/google_api.py request fails as if offline, unless a test
+    puts in its own fake (tests/test_calendar_sync.py). Cached access tokens never leak between tests.
+
+    Not with monkeypatch: an autouse fixture that used it would make monkeypatch start before
+    `client`, so tests that patch db.client would only be undone after the app shuts down."""
+    real_make_client = google_api._make_client
+    google_api._make_client = lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(_offline))
+    google_api.clear_cache()
+    yield
+    google_api._make_client = real_make_client
+    google_api.clear_cache()
 
 
 @pytest.fixture

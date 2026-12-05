@@ -1,7 +1,7 @@
 """CRUD endpoints for the main resource, lists (docs/API.md, section 7)."""
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request
 
-from app import nudges, store
+from app import calendar_sync, nudges, store
 from app.auth import get_current_user
 from app.envelope import forbidden, public_limit_reached, success, validation_error
 from app.notify import notify
@@ -114,7 +114,7 @@ async def get_one_list(list_id: str, user: dict = Depends(get_current_user)):
 
 
 @router.post("", status_code=201, summary="Create a list", openapi_extra=LIST_BODY_DOCS)
-async def create_list(request: Request, user: dict = Depends(get_current_user)):
+async def create_list(request: Request, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     fields = check_list_body(parse_json_object(await request.body()), replacing=False)
     await check_group(user["id"], fields)
     await check_assignees(fields)
@@ -122,6 +122,7 @@ async def create_list(request: Request, user: dict = Depends(get_current_user)):
         raise public_limit_reached()
     new_list = await store.create_list(user["id"], fields)
     await notify_new_assignees(user, None, new_list)
+    background.add_task(calendar_sync.sync_list_events, new_list["id"], [], new_list["items"], user["id"])
     return success(new_list, "List created successfully.", status_code=201,
                    headers={"Location": f"/api/v1/lists/{new_list['id']}"})
 
@@ -162,7 +163,8 @@ async def save_notes(list_id: str, request: Request, user: dict = Depends(get_cu
 
 
 @router.put("/{list_id}", summary="Replace a list (owner, admin or group members)", openapi_extra=LIST_BODY_DOCS)
-async def replace_list(list_id: str, request: Request, user: dict = Depends(get_current_user)):
+async def replace_list(list_id: str, request: Request, background: BackgroundTasks,
+                       user: dict = Depends(get_current_user)):
     check_list_id(list_id)
     existing = await get_list_for_editing(user, list_id)
     fields = check_list_body(parse_json_object(await request.body()), replacing=True)
@@ -179,14 +181,20 @@ async def replace_list(list_id: str, request: Request, user: dict = Depends(get_
     # An admin who is neither changes it on the owner's behalf, so the owner keeps the credit.
     by_editor = existing["ownerId"] == user["id"] or await is_group_editor(user, existing)
     credit_user_id = user["id"] if by_editor else existing["ownerId"]
+    before = await store.list_for_calendar(list_id)  # with the calendar event IDs the API hides
     updated = await store.replace_list(list_id, fields, credit_user_id=credit_user_id)
     await notify_new_assignees(user, existing, updated)
+    # Only the owner's calendar, whoever edited the list (issue #14).
+    background.add_task(calendar_sync.sync_list_events, list_id, before["items"], updated["items"],
+                        existing["ownerId"])
     return success(updated, "List updated successfully.")
 
 
 @router.delete("/{list_id}", summary="Delete a list (owner or admin)")
-async def delete_list(list_id: str, user: dict = Depends(get_current_user)):
+async def delete_list(list_id: str, background: BackgroundTasks, user: dict = Depends(get_current_user)):
     check_list_id(list_id)
-    await get_editable_list(user, list_id)
+    existing = await get_editable_list(user, list_id)
+    before = await store.list_for_calendar(list_id)
     await store.delete_list(list_id)
+    background.add_task(calendar_sync.sync_list_events, list_id, before["items"], [], existing["ownerId"])
     return success(None, f"List {list_id} was deleted.")
