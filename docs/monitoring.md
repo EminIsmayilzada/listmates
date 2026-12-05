@@ -114,9 +114,10 @@ MongoDB answers its ping, and **503** when MongoDB does not.
 
 1. **Run it.** On your machine with Docker:
    ```
-   docker run -d --restart=always -p 3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:1
+   docker run -d --restart=always -p 3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:2-slim
    ```
-   Then open http://localhost:3001 and create the admin account. On the server it runs from
+   Then open http://localhost:3001. If it asks which database to use, choose **SQLite** (the
+   `2-slim` image has no embedded MariaDB). Then create the admin account. On the server it runs from
    `k8s/monitoring/uptime-kuma.yaml` at https://74.148.50.37.nip.io (`k8s/deploy.sh`, `k8s/README.md`).
 2. **Add the Telegram notification.** Go to **Settings -> Notifications -> Setup Notification**
    and choose **Notification Type: Telegram**. Paste the same **Bot Token** and **Chat ID** as above

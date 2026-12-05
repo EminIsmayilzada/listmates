@@ -7,9 +7,9 @@ laptop for a local MongoDB.
 |---|---|
 | `deploy.sh` | Deploys everything on the k3s server. Safe to run again; use it for updates too. |
 | `app/` | Namespace `listmates`: backend and frontend (Deployments and Services) and one Ingress |
-| `monitoring/uptime-kuma.yaml` | Namespace `monitoring`: Uptime Kuma with a 1Gi volume, a Service and an Ingress |
+| `monitoring/uptime-kuma.yaml` | Namespace `monitoring`: Uptime Kuma 2 (`louislam/uptime-kuma:2-slim`, SQLite) with a 1Gi volume, a Service and an Ingress |
 | `cert-manager/cluster-issuer.yaml` | The Let's Encrypt ClusterIssuer `letsencrypt-prod` (HTTP-01 through Traefik) |
-| `mongodb/` | MongoDB Community through the official MongoDB Controllers for Kubernetes operator (not the Bitnami chart) |
+| `mongodb/` | MongoDB Community 7.0 through the official MongoDB Controllers for Kubernetes operator (not the Bitnami chart) |
 | `setup.sh`, `setup.ps1` | Local only: MongoDB on minikube (see the end of this file) |
 
 ## Production on Azure (k3s)
@@ -23,7 +23,7 @@ laptop for a local MongoDB.
               backend:8000 (FastAPI)     frontend:80 (nginx)        namespace listmates
                              |
                              v
-           listmates-db (MongoDB replica set, 1 member)              namespace mongodb
+           listmates-db (MongoDB 7.0 replica set, 1 member)          namespace mongodb
 
            https://74.148.50.37.nip.io -> uptime-kuma:3001           namespace monitoring
 ```
@@ -33,6 +33,11 @@ The server is an Ubuntu 24.04 VM on Azure (2 vCPU, 8 GiB) with k3s (Traefik incl
 - Host: `listmates-g7.austriaeast.cloudapp.azure.com`
 - IP: `74.148.50.37`
 - Ports 80 and 443 are open in the VM's network security group
+
+MongoDB is version **7.0**, not 8.0. MongoDB 8.0 and newer cannot start on Linux kernel 6.19 or
+newer ("Linux kernel versions 6.19 and newer has a known incompatibility with this version of
+MongoDB", SERVER-121912), and this VM runs a newer kernel. 7.0 is not affected. Check the kernel
+with `uname -r` before you move to a newer MongoDB.
 
 The backend runs as **one replica** on purpose. Its monitoring metrics, alert state, Calendar sync
 locks and Google token caches live in memory, and its scheduler (nightly reset, monthly reports)
@@ -146,7 +151,8 @@ HTTPS. The database starts empty: there are no demo users in production.
 ### 6. Uptime Kuma
 
 Open https://74.148.50.37.nip.io and create the admin account straight away. Until you do, anyone
-who opens the page can create it. Then follow [docs/monitoring.md](../docs/monitoring.md#set-up-uptime-kuma):
+who opens the page can create it. If it first asks which database to use, choose **SQLite**: the
+`2-slim` image has no embedded MariaDB, and the SQLite file lives on the 1Gi volume. Then follow [docs/monitoring.md](../docs/monitoring.md#set-up-uptime-kuma):
 
 - Add the Telegram notification.
 - Add an HTTP(s) monitor on `https://listmates-g7.austriaeast.cloudapp.azure.com/health` every 60 s.
@@ -174,6 +180,7 @@ certificates for nip.io names. If Let's Encrypt refuses with a rate-limit error,
 | What you see | Look at |
 |---|---|
 | Pod `ImagePullBackOff` | The ghcr.io package is still private (step 1), or the workflow has not pushed yet. |
+| MongoDB pod keeps restarting, log says "Linux kernel versions 6.19 and newer has a known incompatibility" | `mongodb/replicaset.yaml` asks for MongoDB 8.0+. Use 7.0 (see the top of this section). |
 | Backend pod not Ready | `kubectl logs -n listmates deployment/backend`. `/health` is 503 until MongoDB answers: `kubectl get mongodbcommunity -n mongodb`. |
 | Backend `CrashLoopBackOff` at start | A setting is wrong, e.g. `APP_ENV` not one of development, test or production. The log says which. |
 | Browser warns about the certificate | `kubectl get certificate,challenge -A` and `kubectl describe challenge -A`. Port 80 open? Does the name resolve to the VM? |

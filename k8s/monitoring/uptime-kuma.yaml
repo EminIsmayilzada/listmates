@@ -40,7 +40,9 @@ spec:
     spec:
       containers:
         - name: uptime-kuma
-          image: louislam/uptime-kuma:1
+          # Version 2 without the embedded MariaDB: it keeps everything in SQLite in /app/data.
+          # Version 1 (louislam/uptime-kuma:1) is no longer maintained.
+          image: louislam/uptime-kuma:2-slim
           ports:
             - name: http
               containerPort: 3001
