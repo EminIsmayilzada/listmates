@@ -170,15 +170,20 @@ certificates for nip.io names. If Let's Encrypt refuses with a rate-limit error,
 
 The Google app (Google Auth Platform -> **Audience**) is **In production** but not verified by Google:
 
-- Anyone with a Google account can sign in. Google first shows "Google hasn't verified this app":
-  click **Advanced**, then **Go to ListMates (unsafe)**, and tick the Calendar permission.
+- Anyone with a Google account can sign in, with no warning page: sign-in asks only for the
+  basic scopes (`openid email profile`).
+- Google Calendar (`calendar.events`, a sensitive scope) is asked for only when a user clicks
+  **Connect Google Calendar** in Settings. That is when Google shows "Google hasn't verified this
+  app": click **Advanced**, then **Go to ListMates (unsafe)**, and tick the Calendar permission. The
+  connect uses the same redirect URI as sign-in (`/api/v1/auth/google/callback`), so nothing new
+  is needed in Google Cloud.
 - An unverified app can have at most 100 users. Verification would remove the warning and the
   limit, but it needs a review by Google, which we have not asked for.
 
 **Why we published it.** In *Testing* mode Google lets only the listed test users sign in, and
 their refresh tokens expire after **7 days**. Every week each user's Calendar sync stopped (they
-got the Reconnect Google banner), and so did all email, because the Gmail sender's token expired
-too. Refresh tokens made after publishing don't have that limit.
+got the Reconnect banner), and so did all email, because the Gmail sender's token expired too.
+Refresh tokens made after publishing don't have that limit.
 
 **After publishing, make the Gmail sender token again.** A token made in Testing mode still
 expires 7 days after it was made. Make a new one:
@@ -197,8 +202,9 @@ expires 7 days after it was made. Make a new one:
 4. Run `bash k8s/deploy.sh`. It updates the Secret and restarts the backend.
 5. Check it: on the Report page, email a report to yourself.
 
-Users who signed in while the app was in Testing mode have the same 7-day tokens. When theirs
-expires they see the Reconnect Google banner and sign in once more. Their new token lasts.
+Users who signed in while the app was in Testing mode have the same 7-day Calendar tokens. When
+theirs expires they see the Reconnect banner, which runs Connect Google Calendar once more. Their
+new token lasts. Signing in never changes or removes a stored Calendar token.
 
 ### Updates
 

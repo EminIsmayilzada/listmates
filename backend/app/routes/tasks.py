@@ -1,10 +1,10 @@
-"""The signed-in user's own things under /api/v1/me: their profile settings, the follow requests
-waiting for them, and their tasks across lists (issues #6, #7, #13, #19)."""
+"""The signed-in user's own things under /api/v1/me: their profile settings, Google Calendar, the
+follow requests waiting for them, and their tasks across lists (issues #6, #7, #13, #14, #19)."""
 from fastapi import APIRouter, Depends, Request
 
-from app import dates, store
+from app import dates, google_api, store
 from app.auth import get_current_user
-from app.envelope import follow_request_not_found, success
+from app.envelope import follow_request_not_found, invalid_token, success
 from app.notify import notify
 from app.validation import check_profile_body, check_user_id, parse_json_object
 
@@ -27,6 +27,20 @@ PROFILE_BODY_DOCS = {"requestBody": {"required": True, "content": {"application/
 async def update_me(request: Request, user: dict = Depends(get_current_user)):
     fields = check_profile_body(parse_json_object(await request.body()))
     return success(await store.update_profile(user["id"], fields), "Profile updated.")
+
+
+@router.post("/calendar/disconnect", summary="Disconnect Google Calendar")
+async def disconnect_calendar(user: dict = Depends(get_current_user)):
+    """Forgets the stored Google token and asks Google to revoke it. Events already in the calendar
+    stay there; new due dates are not synced until the user connects Calendar again."""
+    refresh_token = await store.clear_calendar_token(user["id"])
+    google_api.forget_access_token(user["id"])
+    if refresh_token:
+        await google_api.revoke(refresh_token)  # best effort: a failure is only logged
+    found = await store.get_user(user["id"])
+    if found is None:  # the account was deleted after the cookie was made
+        raise invalid_token()
+    return success(found, "Google Calendar disconnected.")
 
 
 @router.get("/follow-requests", summary="People waiting for you to accept them")

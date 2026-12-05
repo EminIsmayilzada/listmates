@@ -2,20 +2,21 @@
 
     response = await google_api.request(user_id, "POST", url, json={...})
 
-At sign-in (app/routes/auth.py) Google gives us a long-lived refresh token, saved as
-User.googleRefreshToken. get_access_token() swaps it at Google's token endpoint for a short-lived
+When the user connects Google Calendar in Settings (app/routes/auth.py), Google gives us a long-lived
+refresh token, saved as User.googleRefreshToken. get_access_token() swaps it at Google's token endpoint for a short-lived
 access token and keeps that in memory until 60 seconds before it expires.
 
 Every error is a GoogleApiError; two kinds mean "this user can't be served right now":
-- GoogleNotConnected: no refresh token (e.g. the seed users), or (GoogleNotConfigured) Google is
-  not set up on this server.
+- GoogleNotConnected: no refresh token (the user never connected Calendar, or disconnected it), or
+  (GoogleNotConfigured) Google is not set up on this server.
 - GoogleReconnectNeeded: Google refused the refresh token (invalid_grant: revoked, expired or the
-  password changed). The user gets googleReconnectNeeded=true and must sign in again. This is the
+  password changed). The user gets googleReconnectNeeded=true and must connect Calendar again. This is the
   user's state, not a failure of ours, so it is not counted in app/metrics.py.
 Any other refresh problem records "google_refresh_failed". Messages and logs never contain tokens.
 
 The tests replace _make_client, so they never call Google.
 """
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -27,6 +28,9 @@ from app import metrics, store
 from app.config import settings
 from app.google_oauth import TOKEN_URL
 
+logger = logging.getLogger("listmates")
+
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 CALENDAR_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
 TIMEOUT_SECONDS = 10
@@ -51,7 +55,7 @@ class GoogleNotConfigured(GoogleNotConnected):
 
 
 class GoogleReconnectNeeded(GoogleApiError):
-    """Google refused the user's refresh token; they have to sign in with Google again."""
+    """Google refused the user's refresh token; they have to connect Google Calendar again."""
 
 
 @dataclass(frozen=True)
@@ -87,8 +91,8 @@ async def get_access_token(user_id: str, now: float | None = None) -> str:
     account = await store.get_google_account(user_id)
     if account is None or not account["refreshToken"]:
         raise GoogleNotConnected("The user has not connected Google")
-    if account["reconnectNeeded"]:  # already refused once; don't ask Google again until they sign in
-        raise GoogleReconnectNeeded("The user must sign in with Google again")
+    if account["reconnectNeeded"]:  # already refused once; don't ask Google again until they reconnect
+        raise GoogleReconnectNeeded("The user must connect Google Calendar again")
     _check_configured()
     try:
         return await _fresh_token(user_id, account["refreshToken"], now)
@@ -159,6 +163,21 @@ async def _refresh(refresh_token: str) -> tuple[str, int]:
 def _refresh_failed(message: str, status: int | None = None) -> NoReturn:
     metrics.record("google_refresh_failed")
     raise GoogleApiError(message, status) from None
+
+
+async def revoke(token: str) -> bool:
+    """Ask Google to revoke a refresh token (Disconnect, or a token from the wrong account). Best
+    effort: False if Google refused or could not be reached; only the error type is logged."""
+    try:
+        async with _make_client() as client:
+            response = await client.post(REVOKE_URL, data={"token": token})
+    except httpx2.HTTPError as exc:
+        logger.warning("Revoking a Google token failed (%s)", type(exc).__name__)
+        return False
+    if response.status_code != 200:
+        logger.warning("Google refused to revoke a token (%s, %s)", response.status_code, _error_reason(response))
+        return False
+    return True
 
 
 async def request(user_id: str, method: str, url: str, json: dict | None = None) -> httpx2.Response:

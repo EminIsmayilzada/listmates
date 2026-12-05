@@ -13,6 +13,8 @@ export type CurrentUser = {
   socialLinks: SocialLinks
   emailOptOut: boolean
   googleReconnectNeeded: boolean
+  /** A Google Calendar token is stored and Google has not refused it (issues #14, #15). */
+  calendarConnected: boolean
   currentStreak: number
   longestStreak: number
   createdAt: string

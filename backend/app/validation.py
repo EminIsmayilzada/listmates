@@ -530,3 +530,22 @@ def check_meeting_body(body: dict, now: datetime | None = None) -> dict:
     if details:
         raise validation_error(details)
     return {"title": title.strip(), "start": start, "durationMinutes": minutes}
+
+
+# --- Connect Google Calendar (GET /auth/google/calendar/connect) -------------
+
+DEFAULT_NEXT_PATH = "/settings"
+MAX_NEXT_LENGTH = 200
+# A path on our own site: "/" not followed by a second "/" (browsers read "//x" as another site), and
+# only URL-safe characters: no "\" (browsers read "/\x" as "//x"), "#", ":", spaces or control characters.
+NEXT_PATH = re.compile(r"/(?!/)[A-Za-z0-9\-._~/?=&%]*")
+
+
+def check_next_path(value: str | None) -> str:
+    """The page to come back to after Google: a relative path on our site, /settings by default."""
+    if value is None:
+        return DEFAULT_NEXT_PATH
+    if len(value) > MAX_NEXT_LENGTH or not NEXT_PATH.fullmatch(value):
+        raise validation_error([{"field": "next",
+                                 "message": "next must be a path on this site that starts with \"/\"."}])
+    return value

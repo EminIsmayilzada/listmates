@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CopyIcon, ExternalLinkIcon, VideoIcon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { ConnectCalendarButton } from '@/components/calendar/ConnectCalendarButton'
 import { FieldError } from '@/components/lists/FieldError'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,8 +19,9 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { AUTH_QUERY_KEY, GOOGLE_LOGIN_URL } from '@/hooks/useAuth'
+import { AUTH_QUERY_KEY, useAuth } from '@/hooks/useAuth'
 import { isApiError } from '@/lib/api'
+import { calendarConnectUrl } from '@/lib/calendar'
 import { addDays, describeDay, today } from '@/lib/dates'
 import { fieldError } from '@/lib/errors'
 import { MEETING_DURATIONS, MEETING_TITLE_MAX, scheduleMeeting } from '@/lib/groups'
@@ -45,7 +48,8 @@ function meetingTime(meeting: Meeting): string {
 
 /**
  * "Schedule meeting" on a group's page (issue #15): the meeting goes into your own Google Calendar
- * with a Meet link, and Google emails every member an invitation.
+ * with a Meet link, and Google emails every member an invitation. Without Google Calendar connected
+ * it explains that and links to Connect Google Calendar instead of showing the form.
  */
 export function ScheduleMeetingDialog({ group }: Props) {
   const [open, setOpen] = useState(false)
@@ -54,13 +58,18 @@ export function ScheduleMeetingDialog({ group }: Props) {
   const [time, setTime] = useState(DEFAULT_TIME)
   const [duration, setDuration] = useState(DEFAULT_DURATION)
   const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const { pathname } = useLocation() // Google brings the browser back to this group's page
 
   const schedule = useMutation({
     mutationFn: () => scheduleMeeting(group.id, { title, start: `${day}T${time}`, durationMinutes: Number(duration) }),
     onSuccess: () => toast.success('Meeting scheduled. Google sent the invitations.'),
     onError: (error) => {
-      // The server may have just marked the account: show the reconnect banner too.
-      if (isApiError(error, 'GOOGLE_RECONNECT_NEEDED')) void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
+      // The server may have just marked the account (reconnect banner), or Calendar was disconnected
+      // in another tab: reload the account so the dialog shows the connect step.
+      if (isApiError(error, 'GOOGLE_RECONNECT_NEEDED') || isApiError(error, 'CALENDAR_NOT_CONNECTED')) {
+        void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
+      }
     },
   })
 
@@ -90,6 +99,7 @@ export function ScheduleMeetingDialog({ group }: Props) {
   }
 
   const reconnect = isApiError(schedule.error, 'GOOGLE_RECONNECT_NEEDED')
+  const notConnected = user?.calendarConnected === false || isApiError(schedule.error, 'CALENDAR_NOT_CONNECTED')
   const startError = fieldError(schedule.error, 'start')
   const otherError =
     schedule.error && !reconnect && !isApiError(schedule.error, 'VALIDATION_ERROR') ? schedule.error.message : undefined
@@ -104,7 +114,26 @@ export function ScheduleMeetingDialog({ group }: Props) {
         </Button>
       </DialogTrigger>
       <DialogContent>
-        {meeting ? (
+        {notConnected && !meeting ? (
+          <div className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Connect Google Calendar first</DialogTitle>
+              <DialogDescription>
+                Meetings go into your own Google Calendar with a Google Meet link, and Google emails every member of{' '}
+                {group.name} an invitation. Connect Google Calendar to schedule one.
+              </DialogDescription>
+            </DialogHeader>
+            <ConnectCalendarButton
+              next={pathname}
+              label={user?.googleReconnectNeeded ? 'Reconnect Google Calendar' : 'Connect Google Calendar'}
+            />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : meeting ? (
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>Meeting scheduled</DialogTitle>
@@ -225,7 +254,7 @@ export function ScheduleMeetingDialog({ group }: Props) {
               <div role="alert" className="space-y-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
                 <p>{schedule.error?.message}</p>
                 <Button asChild size="sm" variant="outline" className="border-amber-300 bg-white hover:bg-amber-100">
-                  <a href={GOOGLE_LOGIN_URL}>Reconnect Google</a>
+                  <a href={calendarConnectUrl(pathname)}>Reconnect Google Calendar</a>
                 </Button>
               </div>
             )}

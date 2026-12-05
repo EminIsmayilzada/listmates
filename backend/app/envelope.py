@@ -108,9 +108,14 @@ def weather_unavailable() -> ApiError:
 
 
 def google_reconnect_needed() -> ApiError:
-    """Google refused the user's stored token, or they never connected Google: sign in again."""
+    """Google refused the user's stored Calendar token: connect Google Calendar again in Settings."""
     return ApiError(409, "GOOGLE_RECONNECT_NEEDED",
-                    "ListMates can't use your Google account right now. Sign in with Google again, then retry.")
+                    "ListMates can't use your Google Calendar right now. Reconnect it in Settings, then retry.")
+
+
+def calendar_not_connected() -> ApiError:
+    """The user never connected Google Calendar (or disconnected it), e.g. when scheduling a meeting."""
+    return ApiError(409, "CALENDAR_NOT_CONNECTED", "Connect Google Calendar in Settings to schedule meetings.")
 
 
 def google_unavailable() -> ApiError:

@@ -254,8 +254,12 @@ def test_refused_token_is_409_and_asks_to_reconnect(client, group_id, google):
     assert meeting_notes(client) == []
 
 
-def test_no_google_token_is_409(client, group_id, google):
-    assert error(schedule(client, group_id, who="a")) == (409, "GOOGLE_RECONNECT_NEEDED")  # user-a never connected
+def test_calendar_not_connected_is_409(client, group_id, google):
+    response = schedule(client, group_id, who="a")  # user-a never connected Google Calendar
+    assert error(response) == (409, "CALENDAR_NOT_CONNECTED")
+    assert response.json()["error"]["message"] == "Connect Google Calendar in Settings to schedule meetings."
+    assert google.requests == []
+    assert meeting_notes(client) == []
 
 
 def test_google_error_is_503(client, group_id, google):

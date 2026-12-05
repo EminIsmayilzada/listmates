@@ -12,13 +12,16 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { PlusIcon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useAuth } from '@/hooks/useAuth'
 import { useListItems } from '@/hooks/useListItems'
 import { useNudge } from '@/hooks/useSocial'
+import { calendarConnectUrl, currentPath, takeCalendarPrompt, UNVERIFIED_APP_HINT } from '@/lib/calendar'
 import { MAX_ITEM_TEXT, MAX_ITEMS } from '@/lib/lists'
-import type { GroupMember, ReactionCount, TodoList } from '@/lib/types'
+import type { GroupMember, Item, ReactionCount, TodoList } from '@/lib/types'
 
 import { TaskRow } from './TaskRow'
 
@@ -38,7 +41,23 @@ type Props = {
 export function TaskList({ list, editable, itemReactions, members }: Props) {
   const { addItem, insertItemsAfter, editItem, deleteItem, moveItem } = useListItems(list.id)
   const nudge = useNudge(list.id)
+  const { user } = useAuth()
   const [text, setText] = useState('')
+
+  function handleEdit(itemId: string, changes: Partial<Omit<Item, 'id' | 'missedOn'>>) {
+    editItem(itemId, changes)
+    // Due dates go to the list owner's Google Calendar. If that's you and Calendar isn't connected,
+    // say so once per browser (the reconnect banner covers a refused token).
+    const ownerWithoutCalendar =
+      user !== null && user.id === list.ownerId && !user.calendarConnected && !user.googleReconnectNeeded
+    if (changes.dueDate && ownerWithoutCalendar && takeCalendarPrompt()) {
+      toast('Connect Google Calendar to see this task in your calendar', {
+        description: UNVERIFIED_APP_HINT,
+        duration: 15_000,
+        action: { label: 'Connect', onClick: () => window.location.assign(calendarConnectUrl(currentPath())) },
+      })
+    }
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -94,7 +113,7 @@ export function TaskList({ list, editable, itemReactions, members }: Props) {
                   item={item}
                   editable={editable}
                   spaceLeft={MAX_ITEMS - list.items.length}
-                  onEdit={(changes) => editItem(item.id, changes)}
+                  onEdit={(changes) => handleEdit(item.id, changes)}
                   onDelete={() => deleteItem(item.id)}
                   onAddSteps={(steps) => insertItemsAfter(item.id, steps)}
                   reactions={itemReactions && (itemReactions[item.id] ?? [])}

@@ -33,7 +33,7 @@ The full feature list is in the GitHub issues (FR-01 to FR-24, from our project 
 ## AI, integrations, monitoring
 - All AI calls go through `backend/app/ai.py` (OpenAI-compatible client; Groq by default, Gemini as backup).
   Send numbers and task titles only, never note contents. AI never invents numbers: code computes stats.
-- Google Calendar, Meet and Gmail use the user's stored Google refresh token (scopes requested at sign-in).
+- Calendar and Meet use the refresh token the user gives in Settings (Connect Google Calendar); Gmail uses the sender account's token.
 - Weather uses Open-Meteo (no key). Monitoring alerts go to Telegram through `backend/app/monitoring.py`.
 
 ## Secrets

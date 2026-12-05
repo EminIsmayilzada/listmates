@@ -18,9 +18,12 @@ export function PrivacyPage() {
       <LegalSection title="What we store">
         <BulletList>
           <li>
-            <strong>From Google sign-in:</strong> your name, email address and profile picture. We also keep a
-            Google refresh token so we can update your Google Calendar (see below). The token is never shown to
-            anyone, not even to you.
+            <strong>From Google sign-in:</strong> your name, email address and profile picture. Nothing else.
+          </li>
+          <li>
+            <strong>If you connect Google Calendar:</strong> a Google refresh token, so we can update your
+            calendar (see below). The token is never shown to anyone, not even to you, and we delete it when you
+            disconnect Calendar.
           </li>
           <li>
             <strong>What you create:</strong> your lists, tasks, notes and the images and PDFs you upload, your bio
@@ -56,12 +59,16 @@ export function PrivacyPage() {
       <LegalSection title="Google permissions and why we ask for them">
         <BulletList>
           <li>
-            <strong>Your name, email address and picture</strong> (openid, email, profile): to sign you in and show
-            who you are.
+            <strong>Your name, email address and picture</strong> (openid, email, profile): this is all that
+            signing in asks for. We use it to sign you in and show who you are.
           </li>
           <li>
-            <strong>Google Calendar events</strong> (calendar.events): only to create, update and delete events for
-            your tasks that have a due date, and for group meetings you schedule. A task event holds the task's text
+            <strong>Google Calendar events</strong> (calendar.events): only if you connect Google Calendar in{' '}
+            <Link to="/settings" className="font-medium text-teal-dark underline">
+              Settings
+            </Link>
+            . We use it only to create, update and delete events for your tasks that have a due date, and for group
+            meetings you schedule. A task event holds the task's text
             and a link to its list. A meeting event holds its title and time and a Google Meet link, and the other
             group members are added as guests by email address, so Google sends them an invitation and the guests
             can see each other's addresses. We do not read your other calendar events.
@@ -71,7 +78,8 @@ export function PrivacyPage() {
           </li>
         </BulletList>
         <p>
-          You can remove ListMates' access at any time on your{' '}
+          You can disconnect Google Calendar at any time in Settings: we delete the token and ask Google to cancel
+          our access. You can also remove ListMates' access on your{' '}
           <ExternalLink href="https://myaccount.google.com/permissions">Google Account permissions page</ExternalLink>.
           Calendar events we already created stay in your calendar until you delete them.
         </p>
