@@ -168,6 +168,7 @@ def test_unusable_steps_count_as_ai_failure(client, fake_ai):
     fake_ai.answer = {"steps": ["Only one step"]}
     client.post(URL.format("list_103", "item_6"), headers=auth("a"))
     assert metrics.count("ai_failure", minutes=5) == 1
+    assert metrics.count("ai_unusable", minutes=5) == 1  # so monitoring counts this call once
     metrics.reset()
 
 

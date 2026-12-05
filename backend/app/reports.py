@@ -74,7 +74,10 @@ async def _ask_ai(user_id: str, month: str, stats: dict) -> dict | None:
     try:
         return clean_ai_answer(answer)
     except ai.AiError as error:
-        metrics.record("ai_failure")  # ask_json counted a success, but the answer can't be used
+        # ask_json counted a success, but the answer can't be used: a failure, and "ai_unusable" so
+        # app/monitoring.py counts this call once.
+        metrics.record("ai_failure")
+        metrics.record("ai_unusable")
         logger.warning("Monthly report for %s %s saved without AI: %s", user_id, month, error)
         return None
 

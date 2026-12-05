@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import store
+from app import metrics, store
 from app.config import settings
 from app.db import close_db, init_db
 from app.handlers import register_exception_handlers
@@ -38,6 +38,8 @@ app = FastAPI(
 )
 
 register_exception_handlers(app)
+# Status code and duration of every request, for the monitoring alerts (app/monitoring.py).
+app.add_middleware(metrics.RequestMetricsMiddleware)
 app.include_router(health.router)
 app.include_router(greeting.router)
 app.include_router(auth.router)

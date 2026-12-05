@@ -60,8 +60,10 @@ async def break_into_steps(list_id: str, item_id: str, user: dict = Depends(get_
     try:
         steps = clean_steps(answer)
     except ai.AiError as error:
-        # ask_json counted a success (valid JSON), but the steps can't be used: count it as a failure too.
+        # ask_json counted a success (valid JSON), but the steps can't be used: count it as a failure too,
+        # and as "ai_unusable" so app/monitoring.py counts this call once.
         metrics.record("ai_failure")
+        metrics.record("ai_unusable")
         logger.warning("Break into steps failed for %s/%s: %s", list_id, item_id, error)
         raise ai_unavailable() from None
 

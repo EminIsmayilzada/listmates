@@ -1,4 +1,4 @@
-"""The one background scheduler (daily resets, reminders, monthly reports).
+"""The one background scheduler (daily resets, reminders, monthly reports, monitoring).
 
 Features add jobs with  scheduler.add_job(func, "cron", hour=0, minute=5, id="...", replace_existing=True).
 Times are Baku time. The scheduler does not run when APP_ENV=test.
@@ -9,6 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app import store
 from app.config import TIMEZONE, settings  # TIMEZONE lives in config, so feature modules never import this one
+from app.monitoring import run_checks
 from app.reports import generate_all_reports
 
 scheduler = AsyncIOScheduler(timezone=TIMEZONE)
@@ -31,6 +32,10 @@ scheduler.add_job(reset_daily_tasks, "cron", hour=0, minute=0, id="reset_daily_t
 # 09:00 on the 1st: last month's AI report for everyone who was active in it (app/reports.py).
 scheduler.add_job(generate_all_reports, "cron", day=1, hour=9, minute=0, id="monthly_reports",
                   replace_existing=True, misfire_grace_time=3600)
+# Every minute: the monitoring rules and Telegram alerts (app/monitoring.py). One run at a time; a
+# run missed while the loop was busy is skipped, not made up later.
+scheduler.add_job(run_checks, "interval", minutes=1, id="monitoring", replace_existing=True,
+                  max_instances=1, coalesce=True, misfire_grace_time=30)
 
 
 def start_scheduler() -> None:

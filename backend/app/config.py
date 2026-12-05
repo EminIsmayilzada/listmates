@@ -40,5 +40,9 @@ class Settings(BaseSettings):
     GMAIL_SENDER_REFRESH_TOKEN: str = ""
     GMAIL_SENDER_EMAIL: str = ""  # the address of that account
 
+    # Monitoring alerts (app/telegram.py, docs/monitoring.md). The bot token is a secret: never log it.
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_CHAT_ID: str = ""
+
 
 settings = Settings()
