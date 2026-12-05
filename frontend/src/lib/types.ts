@@ -10,12 +10,39 @@ export type CurrentUser = {
   role: 'user' | 'admin'
   avatarUrl: string | null
   bio: string
-  socialLinks: Record<string, string>
+  socialLinks: SocialLinks
   emailOptOut: boolean
   googleReconnectNeeded: boolean
   currentStreak: number
   longestStreak: number
   createdAt: string
+}
+
+/** Links on a profile; each an https URL. Only the ones the user set are there. */
+export type SocialLinks = Partial<Record<'instagram' | 'tiktok' | 'facebook' | 'website', string>>
+
+/** How the signed-in user follows someone: not at all, asked (waiting), or accepted. */
+export type FollowStatus = 'none' | 'pending' | 'following'
+
+/** GET /users/{id}. Never anyone else's email or Google tokens. */
+export type UserProfile = {
+  id: string
+  name: string
+  avatarUrl: string | null
+  bio: string
+  socialLinks: SocialLinks
+  followerCount: number
+  followingCount: number
+  followStatus: FollowStatus
+  isMe: boolean
+}
+
+/** A person in search results (GET /users?search=). */
+export type PersonResult = {
+  id: string
+  name: string
+  avatarUrl: string | null
+  followStatus: FollowStatus
 }
 
 export type Item = {

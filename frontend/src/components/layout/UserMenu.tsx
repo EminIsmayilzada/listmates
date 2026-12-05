@@ -36,7 +36,7 @@ export function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/profile">
+          <Link to={`/u/${user.id}`}>
             <UserIcon />
             Profile
           </Link>

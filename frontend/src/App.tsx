@@ -6,7 +6,9 @@ import { LoginPage } from '@/pages/LoginPage'
 import { MyListsPage } from '@/pages/MyListsPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PlaceholderPage } from '@/pages/PlaceholderPage'
+import { OwnProfileRedirect, ProfilePage } from '@/pages/ProfilePage'
 import { SearchPage } from '@/pages/SearchPage'
+import { SettingsPage } from '@/pages/SettingsPage'
 
 // Pages inside the app layout (top navigation). Each placeholder is replaced
 // by the real page in the issue named on it.
@@ -53,26 +55,9 @@ const appPages: RouteObject[] = [
     path: 'report',
     lazy: async () => ({ Component: (await import('@/pages/ReportPage')).ReportPage }),
   },
-  {
-    path: 'profile',
-    element: (
-      <PlaceholderPage
-        title="Profile"
-        description="Your bio, social links, followers and your Public lists."
-        issue="#6"
-      />
-    ),
-  },
-  {
-    path: 'settings',
-    element: (
-      <PlaceholderPage
-        title="Settings"
-        description="Edit your bio and social links, and choose whether to get emails."
-        issue="#6"
-      />
-    ),
-  },
+  { path: 'profile', element: <OwnProfileRedirect /> },
+  { path: 'u/:userId', element: <ProfilePage /> },
+  { path: 'settings', element: <SettingsPage /> },
   { path: 'search', element: <SearchPage /> },
   { path: '*', element: <NotFoundPage /> },
 ]
