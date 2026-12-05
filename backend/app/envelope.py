@@ -102,6 +102,11 @@ def ai_unavailable() -> ApiError:
                     "The AI helper isn't available right now. Please try again in a minute.")
 
 
+def weather_unavailable() -> ApiError:
+    """Open-Meteo did not answer, or sent something we could not read (app/weather.py)."""
+    return ApiError(503, "WEATHER_UNAVAILABLE", "The weather forecast isn't available right now. Please try again later.")
+
+
 def google_reconnect_needed() -> ApiError:
     """Google refused the user's stored token, or they never connected Google: sign in again."""
     return ApiError(409, "GOOGLE_RECONNECT_NEEDED",
