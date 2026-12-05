@@ -7,8 +7,14 @@ Sudoku keep streaks going, and AI turns your month into a short productivity rep
 
 **Live:** https://listmates-g7.austriaeast.cloudapp.azure.com
 
-> Sign-in is with Google. The Google app is still in **Testing** mode, so only Google accounts that
-> were added as test users can sign in. Ask the team to add yours.
+> **Signing in:** anyone with a Google account can sign in. The Google app is published but not
+> verified by Google, so Google first shows **"Google hasn't verified this app"**. Click
+> **Advanced**, then **Go to ListMates (unsafe)**. On the next screen, tick the **Google Calendar**
+> permission so your tasks with a due date are synced to your calendar. An unverified app can have at
+> most 100 users.
+>
+> [Privacy policy](https://listmates-g7.austriaeast.cloudapp.azure.com/privacy) ·
+> [Terms of service](https://listmates-g7.austriaeast.cloudapp.azure.com/terms)
 
 **Team:** Group 7 (Emin Ismayilzade, Suleyman Abiyev, Ali Garashli), CSCI 3509 Intro to Software
 Engineering, Fall 2026.
@@ -46,12 +52,13 @@ the `#` numbers are GitHub issues.
 
 **Monthly report and email**
 - On the 1st of each month, a report of your last month: the code computes the numbers from your activity, and AI writes a short summary (#22).
-- Reports are emailed through Gmail; you can turn emails off in Settings (#16).
+- Reports are emailed from the app's own sender account; you can turn emails off in Settings (#16).
 
 **Google Calendar, Meet and Gmail**
 - Tasks with a due date are synced to your Google Calendar (#14).
 - Any group member can schedule a group meeting with a Google Meet link; Google emails every member an invitation (#15).
-- Gmail sends the monthly reports and nudge emails (#16). If Google stops accepting your sign-in, a banner asks you to reconnect.
+- Emails (nudges and monthly reports) are sent through Gmail from the app's own sender account (#16). Sign-in asks users only for Calendar access, never for Gmail.
+- If Google stops accepting your sign-in, a banner asks you to reconnect.
 
 **Weather**
 - A 4-day forecast for Baku on **My lists**, and the forecast next to tasks due in the next 16 days, from Open-Meteo (#20).
