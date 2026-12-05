@@ -45,6 +45,21 @@ export type PersonResult = {
   followStatus: FollowStatus
 }
 
+/** Someone next to a follow: followers, following, follow requests. `since` is when they asked or were accepted. */
+export type PersonSince = {
+  id: string
+  name: string
+  avatarUrl: string | null
+  since: string
+}
+
+/** The few public facts shown next to a name (list owners, comment authors). */
+export type Person = {
+  id: string
+  name: string
+  avatarUrl: string | null
+}
+
 export type Item = {
   id: string
   text: string
@@ -181,4 +196,11 @@ export type TodoList = {
   notes: unknown[]
   createdAt: string
   updatedAt: string
+}
+
+/** GET /feed: a friend's Public or Network list with its owner (null if the account is gone).
+ * Items say whether you can nudge about them (issue #10). */
+export type FeedList = Omit<TodoList, 'items'> & {
+  owner: Person | null
+  items: (Item & { canNudge?: boolean })[]
 }

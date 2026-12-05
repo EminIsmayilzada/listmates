@@ -2,6 +2,8 @@ import { Navigate, createBrowserRouter, RouterProvider, type RouteObject } from 
 
 import { RequireAuth } from '@/components/auth/RequireAuth'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { FeedPage } from '@/pages/FeedPage'
+import { FollowRequestsPage } from '@/pages/FollowRequestsPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { MyListsPage } from '@/pages/MyListsPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -20,12 +22,8 @@ const appPages: RouteObject[] = [
     path: 'lists/:listId',
     lazy: async () => ({ Component: (await import('@/pages/ListPage')).ListPage }),
   },
-  {
-    path: 'feed',
-    element: (
-      <PlaceholderPage title="Feed" description="Recently updated lists from the people you follow." issue="#7" />
-    ),
-  },
+  { path: 'feed', element: <FeedPage /> },
+  { path: 'follow-requests', element: <FollowRequestsPage /> },
   {
     path: 'tasks',
     element: (

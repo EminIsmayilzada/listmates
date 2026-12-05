@@ -2,17 +2,43 @@ import { CheckIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
-import type { TodoList } from '@/lib/types'
+import { timeAgo } from '@/lib/dates'
+import type { FeedList, TodoList } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+import { UserAvatar } from './UserAvatar'
 
 const PREVIEW_TASKS = 3
 
-/** Someone's list on their profile (or in the feed): title, a few tasks, and how many are done. */
-export function PublicListCard({ list }: { list: TodoList }) {
+type Props = {
+  list: TodoList | FeedList
+  /** In the feed: who owns the list and when it last changed, above the title. */
+  showOwner?: boolean
+}
+
+/** Someone's list on their profile or in the feed: title, a few tasks, and how many are done. */
+export function PublicListCard({ list, showOwner = false }: Props) {
   const total = list.items.length
   const done = list.items.filter((item) => item.done).length
+  const owner = 'owner' in list ? list.owner : null
   return (
     <li className="relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-shadow hover:shadow-sm">
+      {showOwner && (
+        <div className="flex items-center gap-2 text-sm">
+          {owner ? (
+            // Above the card-wide title link, so the name opens the profile instead.
+            <Link to={`/u/${owner.id}`} className="relative z-10 flex items-center gap-2 font-medium hover:underline">
+              <UserAvatar name={owner.name} avatarUrl={owner.avatarUrl} className="size-7" fallbackClassName="text-xs" />
+              {owner.name}
+            </Link>
+          ) : (
+            <span className="text-muted-foreground">A deleted account</span>
+          )}
+          <span className="text-muted-foreground" title={new Date(list.updatedAt).toLocaleString()}>
+            · updated {timeAgo(list.updatedAt)}
+          </span>
+        </div>
+      )}
       <Link
         to={`/lists/${list.id}`}
         className="font-semibold leading-snug after:absolute after:inset-0 after:content-[''] hover:underline"

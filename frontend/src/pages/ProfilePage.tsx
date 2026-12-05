@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { NotebookTextIcon, PencilIcon, UserXIcon } from 'lucide-react'
+import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
 import { FollowButton } from '@/components/people/FollowButton'
+import { FollowListDialog, type FollowListKind } from '@/components/people/FollowListDialog'
 import { PublicListCard } from '@/components/people/PublicListCard'
 import { SocialLinksRow } from '@/components/people/SocialLinksRow'
 import { UserAvatar } from '@/components/people/UserAvatar'
@@ -101,6 +103,7 @@ export function ProfilePage() {
 }
 
 function ProfileHeader({ person }: { person: UserProfile }) {
+  const [openList, setOpenList] = useState<FollowListKind | null>(null)
   return (
     <div className="flex flex-col gap-5 rounded-xl border border-border bg-card p-6 sm:flex-row sm:items-start">
       <UserAvatar name={person.name} avatarUrl={person.avatarUrl} className="size-24" fallbackClassName="text-2xl" />
@@ -115,7 +118,7 @@ function ProfileHeader({ person }: { person: UserProfile }) {
               </Link>
             </Button>
           ) : (
-            <FollowButton status={person.followStatus} />
+            <FollowButton userId={person.id} name={person.name} status={person.followStatus} />
           )}
         </div>
         {person.bio ? (
@@ -124,15 +127,26 @@ function ProfileHeader({ person }: { person: UserProfile }) {
           person.isMe && <p className="text-sm text-muted-foreground">Add a short bio in Settings.</p>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <p className="text-sm text-muted-foreground">
-            <strong className="font-semibold text-foreground">{person.followerCount}</strong>{' '}
-            {person.followerCount === 1 ? 'follower' : 'followers'}
-            {' · '}
-            <strong className="font-semibold text-foreground">{person.followingCount}</strong> following
+          <p className="flex items-center gap-1 text-sm text-muted-foreground">
+            <button type="button" className="rounded hover:underline" onClick={() => setOpenList('followers')}>
+              <strong className="font-semibold text-foreground">{person.followerCount}</strong>{' '}
+              {person.followerCount === 1 ? 'follower' : 'followers'}
+            </button>
+            <span aria-hidden>·</span>
+            <button type="button" className="rounded hover:underline" onClick={() => setOpenList('following')}>
+              <strong className="font-semibold text-foreground">{person.followingCount}</strong> following
+            </button>
           </p>
           <SocialLinksRow links={person.socialLinks} name={person.name} />
         </div>
       </div>
+      <FollowListDialog
+        userId={person.id}
+        name={person.name}
+        isMe={person.isMe}
+        kind={openList}
+        onClose={() => setOpenList(null)}
+      />
     </div>
   )
 }

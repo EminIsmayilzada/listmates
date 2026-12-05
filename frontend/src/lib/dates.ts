@@ -1,5 +1,5 @@
 // Task dates are plain days ("2026-12-05"), counted in Baku time like the backend's nightly job.
-import { format, parse } from 'date-fns'
+import { format, formatDistanceToNowStrict, parse } from 'date-fns'
 
 const BAKU_DAY = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Baku',
@@ -36,4 +36,11 @@ export function describeDay(day: string): string {
   if (day === addDays(now, 1)) return 'tomorrow'
   if (day === addDays(now, -1)) return 'yesterday'
   return format(toDate(day), day.slice(0, 4) === now.slice(0, 4) ? 'EEE, MMM d' : 'MMM d, yyyy')
+}
+
+/** An API time (ISO, UTC) as "5 minutes ago"; "just now" under a minute. */
+export function timeAgo(iso: string): string {
+  const date = new Date(iso)
+  if (Date.now() - date.getTime() < 60_000) return 'just now'
+  return formatDistanceToNowStrict(date, { addSuffix: true })
 }
