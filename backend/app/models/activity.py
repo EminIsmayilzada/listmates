@@ -22,4 +22,8 @@ class ActivityEvent(Document):
 
     class Settings:
         name = "activity_events"
-        indexes = [IndexModel([("userId", ASCENDING), ("createdAt", ASCENDING)])]
+        indexes = [
+            IndexModel([("userId", ASCENDING), ("createdAt", ASCENDING)]),
+            # The tasks_completed monitoring rule counts one type for all users, every minute.
+            IndexModel([("type", ASCENDING), ("createdAt", ASCENDING)]),
+        ]

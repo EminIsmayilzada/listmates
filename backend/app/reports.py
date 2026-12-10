@@ -18,7 +18,9 @@ SYSTEM_PROMPT = (
     "You are a friendly productivity coach for a university student. Use ONLY the numbers in the "
     "JSON you receive; never invent numbers, tasks or names. Reply with JSON: "
     '{"headline": max 80 characters, "observations": [3 short sentences], '
-    '"comparison": one sentence comparing with the previous month, "tips": [3 short practical tips]}.'
+    '"comparison": one sentence comparing with the previous month, "tips": [3 short practical tips]}. '
+    "Write in English. Only if you are asked for Azerbaijani, write Azerbaijani (with letters like ə), never "
+    "Turkish."
 )
 # gpt-oss is a reasoning model: its reasoning counts toward this limit too.
 REPORT_MAX_TOKENS = 3000

@@ -5,29 +5,34 @@ ListMates is watched in two ways, and both send their alerts to the same Telegra
 | Who watches | What it sees | Where |
 |---|---|---|
 | **Uptime Kuma** (outside the backend) | Is the API up at all? It calls `GET /health` every 60 s. | Its own web UI |
-| **The backend itself** | MongoDB, server errors, slow responses, AI failures, Google token refreshes | `backend/app/monitoring.py` |
+| **The backend itself** | MongoDB, server errors, slow responses, AI failures, Google token refreshes, and whether users complete tasks | `backend/app/monitoring.py` |
 
 Uptime Kuma still works when the backend is down, which the backend cannot report itself.
 The backend's own rules catch problems Uptime Kuma cannot see, for example an AI provider that fails
-while `/health` is fine.
+while `/health` is fine, or a day on which nobody completed a task (a business metric: the app
+answers, but people can't, or don't, use it).
 
 ## What the backend checks
 
 Every request is recorded by a middleware (`RequestMetricsMiddleware` in `backend/app/metrics.py`):
 its status code and how long it took, up to the last byte of the response. The background work that
 runs after it (calendar sync, emails) is not counted. The AI and Google code record their own events
-(`ai_success`, `ai_failure`, `ai_unusable`, `google_refresh_failed`).
+(`ai_success`, `ai_failure`, `ai_unusable`, `google_refresh_failed`). The `tasks_completed` rule
+reads MongoDB instead: it counts the `task_completed` documents in `activity_events`, so a restart
+doesn't reset it.
 
 A scheduler job (`backend/app/scheduler.py`) runs the rules once a minute. It does not run in the
 tests (`APP_ENV=test`).
 
-| Rule | Alerts when | Window |
-|---|---|---|
-| `mongodb` | The MongoDB ping (`ping_db()`, 5 s timeout) fails **2 checks in a row** | 2 checks, about 1 minute apart |
-| `server_errors` | **More than 10** responses with status 5xx (500, 503, ...) | last 5 minutes |
-| `slow_responses` | The average response time is **over 3 s**, with **at least 20** requests | last 5 minutes |
-| `ai_failures` | **More than 10%** of AI calls failed, with **at least 10** calls | last 1 hour |
-| `google_refresh` | **3 or more** Google token refreshes failed | last 10 minutes |
+| Rule | Alerts when | Window | Why this threshold |
+|---|---|---|---|
+| `mongodb` | The MongoDB ping (`ping_db()`, 5 s timeout) fails **2 checks in a row** | 2 checks, about 1 minute apart | One failed ping can be a network blip; two in a row means nobody can load or save. |
+| `server_errors` | **More than 10** responses with status 5xx (500, 503, ...) | last 5 minutes | A few 5xx can come from one bad request; more than 10 in 5 minutes means many users are hitting a bug. |
+| `slow_responses` | The average response time is **over 3 s**, with **at least 20** requests | last 5 minutes | Users start abandoning pages slower than about 3 s; at least 20 requests avoids alerting on one slow call. |
+| `ai_failures` | **More than 10%** of AI calls failed, with **at least 10** calls | last 1 hour | Some timeouts are normal; above 10% of calls the AI features fail for real users. |
+| `google_refresh` | **3 or more** Google token refreshes failed | last 10 minutes | One failure can be a Google hiccup; 3 in 10 minutes means Calendar sync is broken for users. |
+| `tasks_completed` | **0** tasks completed, but **at least 1** in the 7 days before (business rule, from MongoDB) | last 24 hours | Our users complete tasks every day; a whole day with none means saving is broken even if `/health` is green. |
+| Uptime Kuma (outside the backend) | `GET /health` fails **2 checks** in a row (1 retry) | 60 s between checks | 2 failed checks 60 s apart catches the backend being down, which it cannot report itself. |
 
 Notes on the rules:
 
@@ -38,14 +43,19 @@ Notes on the rules:
   once, as one failed call: calls = `ai_success` + `ai_failure` - `ai_unusable`.
 - `google_refresh`: a user who revoked access (`invalid_grant`) is the user's own state, not our
   failure, so it is not counted. Those users see the Reconnect banner (Google Calendar) instead.
+- `tasks_completed`: the 7 days before must have at least one completion, so a new or empty
+  database (a fresh deploy, a test server) never alerts. Its message gives both numbers:
+  `Tasks completed in the last 24 hours: 0 (alert at 0; 14 completions in the 7 days before).`
 
 ### When messages are sent
 
 - **`[ALERT] ...`**: when a rule is bad. A rule alerts **at most once per 15 minutes**. If it is
-  still bad 15 minutes later, the alert is sent again as a reminder.
+  still bad 15 minutes later, the alert is sent again as a reminder. `tasks_completed` reminds
+  **every 6 hours** instead: a quiet day changes slowly, and a reminder every 15 minutes for 24
+  hours would bury the other alerts.
 - **`[RECOVERED] ...`**: at the first check where the rule is fine again, and only after an alert.
-- If a rule recovers and breaks again within 15 minutes of its last alert, the new alert waits until
-  those 15 minutes have passed.
+- If a rule recovers and breaks again within 15 minutes (`tasks_completed`: 6 hours) of its last
+  alert, the new alert waits until that time has passed.
 
 Every message names the rule, the numbers the rule saw, the time in Baku and `APP_ENV`:
 
@@ -71,7 +81,7 @@ settings the backend only logs them.
 ### Limits
 
 - The numbers are kept in memory, in one backend process. A restart starts from zero, and request
-  durations are kept for 1 hour.
+  durations are kept for 1 hour. The exception is `tasks_completed`, which reads MongoDB.
 - With more than one backend replica, each one checks only its own requests. Each one also pings
   MongoDB, so a MongoDB outage is reported once per replica.
 
@@ -162,6 +172,7 @@ server. The rule names are:
 | `slow_responses` | 25 requests of 4.2 s | 5 minutes later, 25 requests of 0.2 s |
 | `ai_failures` | 13 calls, 4 failed, 1 of them an unusable answer (30.8%) | 1 hour later, 12 good calls |
 | `google_refresh` | 3 failed token refreshes | 10 minutes later, none |
+| `tasks_completed` | no completions in the last 24 hours, 14 in the 7 days before (a fake count: MongoDB is not used) | one completion a minute ago |
 
 The command exits with code 0 if Telegram accepted every message, and prints each message it sent.
 
@@ -174,14 +185,98 @@ The command exits with code 0 if Telegram accepted every message, and prints eac
 | `slow_responses` | Hard to cause safely. Use `simulate slow_responses`. | |
 | `ai_failures` | Set `GROQ_API_KEY` to a wrong value, restart, and use *Break into steps* 10 times within an hour. | `[ALERT] AI calls are failing` (100% of 10 calls). Fix the key; it recovers once the failures are an hour old. |
 | `google_refresh` | Set `GOOGLE_CLIENT_SECRET` to a wrong value, restart, and change dated tasks for a Google-connected user 3 times within 10 minutes (each change syncs to Calendar). | `[ALERT] Google token refresh is failing`. It recovers 10 minutes after the last failure. |
+| `tasks_completed` | Hard to cause on purpose: it needs a whole day without completions after a week with some. Use `simulate tasks_completed`. | |
 | Uptime Kuma | Stop the backend. | Uptime Kuma's "Down" message, then "Up" when it is back. |
 
 Put every value you changed back afterwards, and restart the backend.
+
+## When an alert arrives
+
+**On duty: Emin.** Whoever is on duty acknowledges every `[ALERT]` and Uptime Kuma "Down" message
+in the Telegram group **within 15 minutes** (a reply such as "on it"), so the others know someone
+is working on it. The steps below run on the VM (see [k8s/README.md](../k8s/README.md)). When the
+`[RECOVERED]` (or "Up") message arrives, post in the team chat what happened, what you did, and
+whether anything still has to be fixed.
+
+### `mongodb` or `server_errors`
+
+1. See what is running:
+   ```bash
+   kubectl get pods -n mongodb
+   kubectl get pods -n listmates
+   ```
+2. Read the backend's log for the errors:
+   ```bash
+   kubectl logs deployment/backend -n listmates --since=15m
+   ```
+3. Restart what is broken (`kubectl rollout restart deployment/backend -n listmates`, or delete a
+   stuck MongoDB pod so the operator makes it again). If the errors started after a deploy, roll back
+   to the previous image (the short commit SHA of the last good `main` build, from GitHub Actions or
+   ghcr.io):
+   ```bash
+   kubectl set image deployment/backend backend=ghcr.io/eminismayilzada/listmates-backend:<previous sha> -n listmates
+   ```
+   The next `deploy.sh` goes back to `latest`, so fix the bug on `main` first.
+4. Wait for `[RECOVERED]`, then post what happened in the team chat.
+
+### `ai_failures`
+
+1. Look for the provider's errors in the backend log, e.g. `429` (rate limit) or `5xx`:
+   ```bash
+   kubectl logs deployment/backend -n listmates --since=1h | grep -i ai
+   ```
+2. If Groq is down (or its key or free limit is the problem), switch to Gemini: set
+   `AI_PROVIDER=gemini` in `backend/.env.production` (with `nano`; `GEMINI_API_KEY` must be filled
+   in), then run `bash k8s/deploy.sh`.
+3. Meanwhile users are not stuck: Break into steps shows an error, and monthly reports keep their
+   statistics, just without the AI summary.
+4. Switch back to `AI_PROVIDER=groq` when Groq works again.
+
+### `slow_responses`
+
+1. See which pod is busy:
+   ```bash
+   kubectl top pods -n listmates
+   kubectl top pods -n mongodb
+   ```
+2. Check whether MongoDB or Google is slow: the backend log shows slow or failing calls, and
+   `kubectl logs listmates-db-0 -n mongodb` shows slow queries.
+3. If it started right after a deploy, roll back as for `server_errors`.
+
+### `google_refresh`
+
+1. Check that `GOOGLE_CLIENT_SECRET` in `backend/.env.production` matches the OAuth client in the
+   Google Cloud console (a new or rotated secret must be copied to both), and that the client and
+   the Google app (Audience: In production) still exist.
+2. After fixing the file, run `bash k8s/deploy.sh`.
+3. Users whose own token Google refused see the Reconnect banner and reconnect Google Calendar
+   themselves; that is not counted by this rule.
+
+### `tasks_completed`
+
+1. On the live site, create a task and complete it. If that works, the alert was a quiet day: the
+   new completion makes the rule recover at its next check.
+2. If it fails, look at the API errors (browser console, and
+   `kubectl logs deployment/backend -n listmates --since=1h`), and roll back the last deploy as for
+   `server_errors`.
+
+### Uptime Kuma "Down"
+
+1. See whether the backend pod is running and ready:
+   ```bash
+   kubectl get pods -n listmates
+   kubectl describe pod -n listmates -l app=backend
+   ```
+   The events at the bottom show image pull errors, crashes or a failing readiness check.
+2. Redeploy: `bash k8s/deploy.sh` (or roll back as for `server_errors`).
+3. Wait for Uptime Kuma's "Up" message.
 
 ## Where it is in the code
 
 - `backend/app/metrics.py`: in-memory counters and the request middleware
 - `backend/app/monitoring.py`: the rules, cooldown and recovery, and the `test` and `simulate` commands
+- `backend/app/store.py`: `count_activity()`, the MongoDB count behind `tasks_completed`
 - `backend/app/telegram.py`: `send_message(text)`, which skips when the settings are missing
 - `backend/app/scheduler.py`: the job that runs every minute
-- `backend/tests/test_monitoring.py`: tests with a fake clock and a fake Telegram
+- `backend/tests/test_monitoring.py`: tests with a fake clock and a fake Telegram (`tasks_completed`
+  with mongomock)

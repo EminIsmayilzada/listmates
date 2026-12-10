@@ -6,7 +6,7 @@ itself is faked with an httpx2 MockTransport (FakeTelegram): no internet, no rea
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx2
@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from app import metrics, monitoring, telegram
 from app.config import TIMEZONE, settings
 from app.main import app
+from app.models import ActivityEvent
 from app.routes import health
 from app.scheduler import scheduler
 
@@ -73,14 +74,19 @@ def unset_telegram(monkeypatch) -> FakeTelegram:
 
 
 class Harness:
-    """A Monitor on a fake clock, with a fake send() and a fake MongoDB ping. No rules given: all of them."""
+    """A Monitor on a fake clock, with a fake send(), a fake MongoDB ping and no completed tasks in
+    the (fake) activity_events. No rules given: all of them. The tasks_completed tests below use the
+    real count on mongomock instead."""
 
     def __init__(self, *rules: str):
         self.clock = monitoring._FakeClock()
         self.sent: list[str] = []
         self.db_up = True
         self.monitor = monitoring.Monitor(list(rules) or None, send=self._send, ping=self._ping, clock=self.clock,
-                                          wall_clock=lambda: BAKU_NOON)
+                                          wall_clock=lambda: BAKU_NOON, count_activity=self._count_activity)
+
+    async def _count_activity(self, type, start, end) -> int:
+        return 0
 
     async def _send(self, text: str) -> bool:
         self.sent.append(text)
@@ -369,6 +375,119 @@ def test_reconnect_needed_is_not_a_refresh_failure():
 
 # --- Cooldown and recovery --------------------------------------------------------------------------
 
+# --- tasks_completed: read from activity_events (mongomock) -------------------------------------
+
+class TasksHarness:
+    """The tasks_completed rule with the real store.count_activity on mongomock, on a fake clock.
+    The wall clock (the rule's 24-hour window) moves with the fake clock."""
+
+    def __init__(self, client):
+        self.client = client
+        self.clock = monitoring._FakeClock()
+        self.started = self.clock()
+        self.sent: list[str] = []
+        self.monitor = monitoring.Monitor(["tasks_completed"], send=self._send, clock=self.clock,
+                                          wall_clock=self.wall)
+
+    async def _send(self, text: str) -> bool:
+        self.sent.append(text)
+        return True
+
+    def wall(self) -> datetime:
+        return BAKU_NOON + timedelta(seconds=self.clock() - self.started)
+
+    def check(self) -> list[str]:
+        return self.client.portal.call(self.monitor.check)
+
+    def hours_pass(self, hours: float) -> None:
+        self.clock.advance(hours * 3600)
+
+    def events(self, *hours_ago: float, type: str = "task_completed") -> None:
+        """activity_events of this type, this many hours before the current wall clock."""
+        now = self.wall()
+
+        async def insert():
+            for hours in hours_ago:
+                await ActivityEvent(userId="user-a", type=type, createdAt=now - timedelta(hours=hours)).insert()
+        self.client.portal.call(insert)
+
+
+def test_tasks_completed_alerts_after_a_day_without_completions(client):
+    harness = TasksHarness(client)
+    harness.events(*[24 + 11 * number for number in range(1, 15)])  # 14 in the 7 days before, none since
+    message, = harness.check()
+    assert message.startswith("[ALERT] No tasks were completed in the last 24 hours\nRule: tasks_completed\n"
+                              "Tasks completed in the last 24 hours: 0 (alert at 0; 14 completions in the 7 days "
+                              "before).\n")
+
+
+def test_tasks_completed_never_alerts_on_an_empty_database(client):
+    harness = TasksHarness(client)
+    assert harness.check() == []
+    harness.hours_pass(24 * 10)
+    assert harness.check() == []
+
+
+def test_tasks_completed_is_fine_with_one_completion_today(client):
+    harness = TasksHarness(client)
+    harness.events(23.9, 30, 50)
+    assert harness.check() == []
+
+
+def test_tasks_completed_counts_only_completions_in_the_windows(client):
+    harness = TasksHarness(client)
+    harness.events(24 * 8 + 1)  # older than the 7 days before: a long-dead database does not alert
+    harness.events(2, 3, type="task_created")  # other activity is not a completion
+    harness.events(2, type="game_played")
+    assert harness.check() == []
+    harness.events(30)  # one completion in the 7 days before
+    assert titles(harness.check()) == ["[ALERT] No tasks were completed in the last 24 hours"]
+
+
+def test_tasks_completed_recovers_at_the_next_completion(client):
+    harness = TasksHarness(client)
+    harness.events(30, 40)
+    assert titles(harness.check()) == ["[ALERT] No tasks were completed in the last 24 hours"]
+    harness.hours_pass(1 / 60)
+    harness.events(0.5 / 60)  # someone completed a task half a minute ago
+    message, = harness.check()
+    assert message.startswith("[RECOVERED] Tasks are being completed again\nRule: tasks_completed\n"
+                              "Tasks completed in the last 24 hours: 1 (alert at 0; 2 completions in the 7 days "
+                              "before).\n")
+    assert harness.check() == []
+
+
+def test_tasks_completed_reminds_every_six_hours_not_fifteen_minutes(client):
+    harness = TasksHarness(client)
+    harness.events(30, 40, 50)
+    assert len(harness.check()) == 1
+    harness.hours_pass(0.25)  # 15 minutes: the other rules would remind here
+    assert harness.check() == []
+    harness.hours_pass(5.75 - 1 / 60)  # 5 h 59 min after the alert
+    assert harness.check() == []
+    harness.hours_pass(1 / 60)  # 6 hours after the alert
+    assert titles(harness.check()) == ["[ALERT] No tasks were completed in the last 24 hours"]
+    assert len(harness.sent) == 2
+
+
+def test_only_tasks_completed_has_the_six_hour_cooldown():
+    cooldowns = {name: rule.cooldown_seconds for name, rule in monitoring.RULES.items()}
+    assert cooldowns.pop("tasks_completed") == 6 * 60 * 60
+    assert set(cooldowns.values()) == {15 * 60}
+    assert len(cooldowns) == 5
+
+
+def test_count_activity_counts_one_type_for_every_user(client):
+    async def insert():
+        for user, type, hours in [("user-a", "task_completed", 1), ("user-b", "task_completed", 2),
+                                  ("user-a", "task_created", 1), ("user-b", "task_completed", 30)]:
+            await ActivityEvent(userId=user, type=type, createdAt=BAKU_NOON - timedelta(hours=hours)).insert()
+    client.portal.call(insert)
+    count = client.portal.call(monitoring.store.count_activity, "task_completed",
+                               BAKU_NOON - timedelta(hours=24), BAKU_NOON)
+    assert count == 2
+
+
 def test_a_rule_alerts_at_most_once_per_fifteen_minutes():
     harness = Harness("server_errors")
     alerts = []
@@ -614,6 +733,9 @@ def test_simulated_numbers_go_through_the_rule_code():
     assert "Failed AI calls in the last hour: 0 of 12 (0.0%;" in sent[1]
     mongodb = asyncio.run(monitoring.simulate("mongodb", send=keep))
     assert "Failed pings in a row: 2 (alert at 2). Last error: SimulatedOutage." in mongodb[0]
+    tasks = asyncio.run(monitoring.simulate("tasks_completed", send=keep))
+    assert "Tasks completed in the last 24 hours: 0 (alert at 0; 14 completions in the 7 days before)." in tasks[0]
+    assert "Tasks completed in the last 24 hours: 1 (alert at 0; 14 completions in the 7 days before)." in tasks[1]
 
 
 def test_cli_help_lists_every_rule(capsys):
