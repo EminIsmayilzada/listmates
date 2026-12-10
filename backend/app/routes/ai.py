@@ -16,7 +16,8 @@ router = APIRouter(prefix="/api/v1/lists", tags=["ai"])
 STEPS_SYSTEM_PROMPT = (
     "You split a to-do task into small, concrete steps someone can do one by one. "
     'Reply with JSON only: {"steps": ["..."]}. Give 3 to 7 steps, each under 100 characters, '
-    "starting with a verb, in the same language as the task."
+    "starting with a verb, in the same language as the task. Azerbaijani tasks must be answered in "
+    "Azerbaijani (with letters like ə), never in Turkish."
 )
 # gpt-oss is a reasoning model: its reasoning counts toward this limit too.
 STEPS_MAX_TOKENS = 1500

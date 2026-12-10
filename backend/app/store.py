@@ -129,6 +129,13 @@ async def find_activity(user_id: str, start: datetime, end: datetime) -> list[di
     return await cursor.to_list(length=None)
 
 
+async def count_activity(type: ActivityType, start: datetime, end: datetime) -> int:
+    """How many activity events of this type, for every user, have start <= createdAt < end. For the
+    tasks_completed monitoring rule (app/monitoring.py)."""
+    return await ActivityEvent.get_motor_collection().count_documents(
+        {"type": type, "createdAt": {"$gte": start, "$lt": end}})
+
+
 async def users_with_activity(start: datetime, end: datetime) -> list[str]:
     """IDs of the users with at least one activity event with start <= createdAt < end, sorted."""
     ids = await ActivityEvent.get_motor_collection().distinct(

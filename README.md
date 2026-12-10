@@ -45,7 +45,7 @@ the `#` numbers are GitHub issues.
 - Assign group tasks to members, and see all your tasks in **My tasks** (#13).
 
 **AI**
-- **Break into steps:** AI splits a big task into smaller ones (#23).
+- **Break into steps:** AI splits a big task into smaller ones (#23). Its quality is measured in [docs/ai_evaluation.md](docs/ai_evaluation.md).
 - All AI calls go to Groq, with Gemini as a backup. The AI only sees numbers and task titles, never note contents.
 
 **Games**
@@ -67,7 +67,7 @@ the `#` numbers are GitHub issues.
 - A 4-day forecast for Baku on **My lists**, and the forecast next to tasks due in the next 16 days, from Open-Meteo (#20).
 
 **Monitoring**
-- The backend checks MongoDB, server errors, slow responses, AI failures and Google token refreshes every minute and sends Telegram alerts (#24).
+- The backend checks MongoDB, server errors, slow responses, AI failures, Google token refreshes and a business metric (no tasks completed in 24 hours) every minute and sends Telegram alerts (#24).
 - Uptime Kuma checks `/health` from outside and alerts the same Telegram chat. See [docs/monitoring.md](docs/monitoring.md).
 
 ## Architecture
@@ -194,7 +194,8 @@ CI runs both on every pull request.
 ### More documentation
 
 - [k8s/README.md](k8s/README.md): deploying to k3s on Azure, updates, rollback, troubleshooting, and the local MongoDB on minikube
-- [docs/monitoring.md](docs/monitoring.md): the monitoring rules, the Telegram bot, Uptime Kuma, and how to test each alert
+- [docs/monitoring.md](docs/monitoring.md): the monitoring rules, the Telegram bot, Uptime Kuma, how to test each alert, and what to do when one arrives
+- [docs/ai_evaluation.md](docs/ai_evaluation.md): how well the AI features work, measured with `backend/scripts/ai_eval.py` (valid-answer and fallback rates, response times)
 - [docs/assignment2/](docs/assignment2/): the Assignment 2 API prototype docs and Postman collection, as submitted
 - [frontend/README.md](frontend/README.md): frontend commands and conventions
 - [CLAUDE.md](CLAUDE.md): the project's API, data and workflow rules
@@ -205,7 +206,7 @@ CI runs both on every pull request.
 backend/     FastAPI REST API: routes, Beanie models, scheduler, integrations, and pytest tests
 frontend/    React + TypeScript web app (Vite), served by nginx in production
 k8s/         Kubernetes files and deploy.sh: app, MongoDB, cert-manager, Uptime Kuma
-docs/        Documentation: monitoring, and the Assignment 2 API prototype (do not edit)
+docs/        Documentation: monitoring and alert response, the AI evaluation, and the Assignment 2 API prototype (do not edit)
 .github/     GitHub Actions: CI (tests, build) and image publishing to ghcr.io
 CLAUDE.md    Project rules for the team and Claude Code
 ```

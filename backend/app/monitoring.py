@@ -1,7 +1,7 @@
 """Monitoring with Telegram alerts (issue #24). docs/monitoring.md explains it for people.
 
 app/scheduler.py runs run_checks() every minute (never in the tests). Each check pings MongoDB,
-reads the counters in app/metrics.py, and looks at five rules:
+reads the counters in app/metrics.py, counts completed tasks in MongoDB, and looks at six rules:
 
     rule             alerts when
     mongodb          ping_db() failed 2 checks in a row
@@ -9,9 +9,11 @@ reads the counters in app/metrics.py, and looks at five rules:
     slow_responses   the average response time in the last 5 minutes is over 3 s (at least 20 requests)
     ai_failures      more than 10% of the AI calls in the last hour failed (at least 10 calls)
     google_refresh   3 or more Google token refreshes failed in the last 10 minutes
+    tasks_completed  no task was completed in the last 24 hours, though some were in the 7 days before
+                     (a business rule; read from activity_events in MongoDB, so a restart doesn't reset it)
 
-A rule sends "[ALERT] ..." at most once per 15 minutes (so again after 15 minutes if it is still
-bad), and "[RECOVERED] ..." at the first check where it is fine again. Every message says which
+A rule sends "[ALERT] ..." at most once per 15 minutes (tasks_completed: once per 6 hours), so again
+after that if it is still bad, and "[RECOVERED] ..." at the first check where it is fine again. Every message says which
 rule, the numbers, the time in Baku and APP_ENV. It goes to the log and to Telegram (app/telegram.py).
 
 By hand, with the real backend/.env (never in the tests):
@@ -26,21 +28,23 @@ import logging
 import sys
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
-from app import db, metrics, telegram
+from app import db, metrics, store, telegram
 from app.config import TIMEZONE, settings
 
 logger = logging.getLogger("listmates")
 
-COOLDOWN_SECONDS = 15 * 60  # at most one alert per rule in this time
+COOLDOWN_SECONDS = 15 * 60  # at most one alert per rule in this time (unless the rule says otherwise)
 
 DB_FAILED_PINGS = 2  # in a row
 SERVER_ERRORS_LIMIT, SERVER_ERRORS_MINUTES = 10, 5  # alert above the limit
 SLOW_AVERAGE_SECONDS, SLOW_MIN_REQUESTS, SLOW_MINUTES = 3.0, 20, 5
 AI_FAILURE_RATE, AI_MIN_CALLS, AI_MINUTES = 0.10, 10, 60
 GOOGLE_REFRESH_FAILURES, GOOGLE_MINUTES = 3, 10  # alert at this many
+TASKS_ALERT_AT, TASKS_HOURS, TASKS_HISTORY_DAYS = 0, 24, 7  # alert at 0 in 24 h, if any in the 7 days before
+TASKS_COOLDOWN_SECONDS = 6 * 60 * 60  # a quiet day changes slowly: remind every 6 hours, not 15 minutes
 
 TEST_MESSAGE = "[TEST] ListMates monitoring works"
 
@@ -60,6 +64,7 @@ class Rule:
     description: str  # for --help and docs/monitoring.md
     window_minutes: int  # how far back it looks (simulate waits this long before the recovery)
     read: Callable[["Monitor", float], Awaitable[Reading]]
+    cooldown_seconds: int = COOLDOWN_SECONDS  # at most one [ALERT] in this time
 
 
 # --- The rules ------------------------------------------------------------------------------------
@@ -116,6 +121,18 @@ async def _read_google_refresh(monitor: "Monitor", now: float) -> Reading:
                    f"(alert at {GOOGLE_REFRESH_FAILURES}).")
 
 
+async def _read_tasks_completed(monitor: "Monitor", now: float) -> Reading:
+    """From MongoDB, not app/metrics.py: completions are rare enough that a restart must not reset
+    them. A database that never had completions (new, or a test server) never alerts."""
+    end = monitor.wall_clock().astimezone(timezone.utc)
+    start = end - timedelta(hours=TASKS_HOURS)
+    recent = await monitor.count_activity("task_completed", start, end)
+    before = await monitor.count_activity("task_completed", start - timedelta(days=TASKS_HISTORY_DAYS), start)
+    return Reading(recent <= TASKS_ALERT_AT and before > 0,
+                   f"Tasks completed in the last {TASKS_HOURS} hours: {recent} (alert at {TASKS_ALERT_AT}; "
+                   f"{before} completions in the {TASKS_HISTORY_DAYS} days before).")
+
+
 RULES: dict[str, Rule] = {rule.name: rule for rule in [
     Rule("mongodb", "MongoDB is unreachable", "MongoDB is reachable again",
          f"MongoDB ping fails {DB_FAILED_PINGS} checks in a row", 0, _read_mongodb),
@@ -131,6 +148,11 @@ RULES: dict[str, Rule] = {rule.name: rule for rule in [
     Rule("google_refresh", "Google token refresh is failing", "Google token refresh is working again",
          f"{GOOGLE_REFRESH_FAILURES} or more failed Google token refreshes in {GOOGLE_MINUTES} minutes",
          GOOGLE_MINUTES, _read_google_refresh),
+    Rule("tasks_completed", f"No tasks were completed in the last {TASKS_HOURS} hours",
+         "Tasks are being completed again",
+         f"no task completed in {TASKS_HOURS} hours, though some were in the {TASKS_HISTORY_DAYS} days "
+         f"before (reminds every {TASKS_COOLDOWN_SECONDS // 3600} hours)",
+         TASKS_HOURS * 60, _read_tasks_completed, cooldown_seconds=TASKS_COOLDOWN_SECONDS),
 ]}
 
 
@@ -155,19 +177,22 @@ class Monitor:
     """Runs the rules and remembers, per rule, whether it is alerting and when it last alerted.
 
     Everything outside can be replaced, for the tests and for `simulate`:
-    send(text) -> bool (Telegram), ping() (MongoDB), clock() (seconds, like time.monotonic) and
-    wall_clock() (an aware datetime for the message).
+    send(text) -> bool (Telegram), ping() (MongoDB), clock() (seconds, like time.monotonic),
+    wall_clock() (an aware datetime for the message and the tasks_completed window) and
+    count_activity(type, start, end) -> int (activity_events in MongoDB).
     """
 
     def __init__(self, rules: list[str] | None = None, *,
                  send: Callable[[str], Awaitable[bool]] | None = None,
                  ping: Callable[[], Awaitable[None]] | None = None,
                  clock: Callable[[], float] = time.monotonic,
-                 wall_clock: Callable[[], datetime] | None = None):
+                 wall_clock: Callable[[], datetime] | None = None,
+                 count_activity: Callable[[str, datetime, datetime], Awaitable[int]] | None = None):
         self.rules = [RULES[name] for name in (rules if rules is not None else RULES)]
         # Looked up at call time, so tests can replace telegram._make_client or db.ping_db.
         self.send = send or (lambda text: telegram.send_message(text))
         self.ping = ping or (lambda: db.ping_db())
+        self.count_activity = count_activity or (lambda type, start, end: store.count_activity(type, start, end))
         self.clock = clock
         self.wall_clock = wall_clock or (lambda: datetime.now(TIMEZONE))
         self.failed_pings = 0
@@ -193,8 +218,8 @@ class Monitor:
     def _decide(self, rule: Rule, reading: Reading, now: float) -> str | None:
         state = self._states[rule.name]
         if reading.bad:
-            if state.last_alert_at is not None and now - state.last_alert_at < COOLDOWN_SECONDS:
-                return None  # alerted less than 15 minutes ago
+            if state.last_alert_at is not None and now - state.last_alert_at < rule.cooldown_seconds:
+                return None  # alerted less than 15 minutes (tasks_completed: 6 hours) ago
             state.firing, state.last_alert_at = True, now
             return self._message(f"[ALERT] {rule.alert}", rule, reading)
         if state.firing:
@@ -248,45 +273,72 @@ def _requests(now: float, how_many: int, seconds: float, status: int = 200) -> N
         metrics.record_request(status, seconds, now)
 
 
-def _ai_bad(now: float) -> None:
+@dataclass
+class _Simulation:
+    """What `simulate` makes up: the fake clock, and the completed tasks the fake MongoDB holds."""
+    clock: _FakeClock
+    wall: datetime  # "now" for the tasks_completed window (the real time, so messages show it)
+    completions: list[datetime] = field(default_factory=list)
+
+    @property
+    def now(self) -> float:
+        return self.clock()
+
+    async def count_activity(self, type: str, start: datetime, end: datetime) -> int:
+        return sum(1 for moment in self.completions if start <= moment < end) if type == "task_completed" else 0
+
+
+def _ai_bad(sim: _Simulation) -> None:
     for _ in range(9):
-        metrics.record("ai_success", now)
+        metrics.record("ai_success", sim.now)
     for _ in range(3):
-        metrics.record("ai_failure", now)
+        metrics.record("ai_failure", sim.now)
     for name in ("ai_success", "ai_failure", "ai_unusable"):  # one answer that could not be used
-        metrics.record(name, now)
+        metrics.record(name, sim.now)
 
 
-def _ai_good(now: float) -> None:
+def _ai_good(sim: _Simulation) -> None:
     for _ in range(12):
-        metrics.record("ai_success", now)
+        metrics.record("ai_success", sim.now)
 
 
-def _google_bad(now: float) -> None:
+def _google_bad(sim: _Simulation) -> None:
     for _ in range(GOOGLE_REFRESH_FAILURES):
-        metrics.record("google_refresh_failed", now)
+        metrics.record("google_refresh_failed", sim.now)
 
 
-def _nothing(now: float) -> None:
+def _tasks_quiet_day(sim: _Simulation) -> None:
+    """14 completions spread over the 7 days before the last 24 hours, none since."""
+    day_ago = sim.wall - timedelta(hours=TASKS_HOURS)
+    sim.completions += [day_ago - timedelta(hours=11 * number) for number in range(1, 15)]
+
+
+def _tasks_completed_again(sim: _Simulation) -> None:
+    sim.completions.append(sim.wall - timedelta(minutes=1))
+
+
+def _nothing(sim: _Simulation) -> None:
     pass
 
 
 # rule -> (numbers that break it, numbers after its window has passed). mongodb uses the fake ping.
-SIMULATIONS: dict[str, tuple[Callable[[float], None], Callable[[float], None]]] = {
+SIMULATIONS: dict[str, tuple[Callable[[_Simulation], None], Callable[[_Simulation], None]]] = {
     "mongodb": (_nothing, _nothing),
-    "server_errors": (lambda now: _requests(now, SERVER_ERRORS_LIMIT + 2, 0.05, status=500),
-                      lambda now: _requests(now, 30, 0.05)),
-    "slow_responses": (lambda now: _requests(now, SLOW_MIN_REQUESTS + 5, 4.2),
-                       lambda now: _requests(now, SLOW_MIN_REQUESTS + 5, 0.2)),
+    "server_errors": (lambda sim: _requests(sim.now, SERVER_ERRORS_LIMIT + 2, 0.05, status=500),
+                      lambda sim: _requests(sim.now, 30, 0.05)),
+    "slow_responses": (lambda sim: _requests(sim.now, SLOW_MIN_REQUESTS + 5, 4.2),
+                       lambda sim: _requests(sim.now, SLOW_MIN_REQUESTS + 5, 0.2)),
     "ai_failures": (_ai_bad, _ai_good),
     "google_refresh": (_google_bad, _nothing),
+    "tasks_completed": (_tasks_quiet_day, _tasks_completed_again),
 }
 
 
 async def simulate(rule_name: str, send: Callable[[str], Awaitable[bool]] | None = None) -> list[str]:
     """Made-up numbers for one rule through its real code, on a fake clock: first the alert, then
     (after the rule's window has passed) the recovery. Returns the messages. Clears app/metrics.py,
-    so it is only for the command line, never inside the running server."""
+    so it is only for the command line, never inside the running server. MongoDB is never used: the
+    ping and the activity counts are fake."""
     clock = _FakeClock()
     database = {"up": False}
 
@@ -294,12 +346,15 @@ async def simulate(rule_name: str, send: Callable[[str], Awaitable[bool]] | None
         if not database["up"]:
             raise SimulatedOutage()
 
-    simulated = Monitor([rule_name], send=send, ping=fake_ping, clock=clock)
+    wall = datetime.now(TIMEZONE)
+    sim = _Simulation(clock, wall)
+    simulated = Monitor([rule_name], send=send, ping=fake_ping, clock=clock, wall_clock=lambda: wall,
+                        count_activity=sim.count_activity)
     break_it, fix_it = SIMULATIONS[rule_name]
     metrics.reset()
     try:
         messages: list[str] = []
-        break_it(clock())
+        break_it(sim)
         for _ in range(DB_FAILED_PINGS):  # one check a minute until it alerts (mongodb needs 2)
             messages += await simulated.check()
             if messages:
@@ -307,7 +362,7 @@ async def simulate(rule_name: str, send: Callable[[str], Awaitable[bool]] | None
             clock.advance(60)
         clock.advance(RULES[rule_name].window_minutes * 60 + 60)
         database["up"] = True
-        fix_it(clock())
+        fix_it(sim)
         messages += await simulated.check()
         return messages
     finally:
