@@ -88,7 +88,7 @@ function PlayerRow({ row, maxGuesses, reminded, onReminded }: RowProps) {
     <li className="flex items-center gap-3 py-2.5">
       <Avatar className="size-9 shrink-0">
         {row.avatarUrl && <AvatarImage src={row.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-        <AvatarFallback className="bg-teal text-white">{initials(row.name)}</AvatarFallback>
+        <AvatarFallback className="bg-teal text-ink">{initials(row.name)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">

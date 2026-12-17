@@ -101,7 +101,7 @@ export function PeopleSearch() {
               <Link
                 to={`/search?q=${encodeURIComponent(query)}`}
                 onClick={close}
-                className="block rounded-lg px-3 py-2 text-sm font-medium text-teal hover:bg-muted focus-visible:bg-muted"
+                className="block rounded-lg px-3 py-2 text-sm font-medium text-teal-dark hover:bg-muted focus-visible:bg-muted"
               >
                 See all {found.length} results
               </Link>

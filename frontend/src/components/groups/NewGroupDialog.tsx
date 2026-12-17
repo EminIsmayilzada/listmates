@@ -115,7 +115,7 @@ export function NewGroupDialog({ userId }: { userId: string }) {
             {followers.isSuccess && followers.data.length === 0 && (
               <p className="rounded-lg border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
                 Nobody follows you yet, so you can only make a group of one for now.{' '}
-                <Link to="/search" className="text-teal hover:underline" onClick={() => setOpen(false)}>
+                <Link to="/search" className="text-teal-dark hover:underline" onClick={() => setOpen(false)}>
                   Find people
                 </Link>
               </p>

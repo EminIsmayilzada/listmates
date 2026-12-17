@@ -28,7 +28,7 @@ export function LoginPage() {
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-4">
       <Card className="w-full max-w-sm">
         <CardContent className="flex flex-col items-center gap-5 py-4 text-center">
-          <span className="grid size-12 place-items-center rounded-xl bg-teal text-2xl font-extrabold text-white" aria-hidden="true">
+          <span className="grid size-12 place-items-center rounded-xl bg-teal text-2xl font-extrabold text-ink" aria-hidden="true">
             L
           </span>
           <div className="space-y-2">

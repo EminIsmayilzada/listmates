@@ -24,7 +24,7 @@ export function SettingsPage() {
     <section className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
-        <Link to={`/u/${user.id}`} className="text-sm text-teal hover:underline">
+        <Link to={`/u/${user.id}`} className="text-sm text-teal-dark hover:underline">
           View my profile
         </Link>
       </div>

@@ -39,7 +39,7 @@ export function TopNav() {
         </DropdownMenu>
 
         <Link to="/lists" className="flex shrink-0 items-center gap-2 font-extrabold tracking-tight">
-          <span className="grid size-8 place-items-center rounded-lg bg-teal text-white" aria-hidden="true">
+          <span className="grid size-8 place-items-center rounded-lg bg-teal text-ink" aria-hidden="true">
             L
           </span>
           <span className="text-lg">ListMates</span>

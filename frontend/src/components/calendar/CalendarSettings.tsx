@@ -35,7 +35,7 @@ export function CalendarSettings({ user }: { user: CurrentUser }) {
           <h2 className="text-lg font-semibold">Google Calendar</h2>
           <Badge
             variant={connected ? 'default' : 'outline'}
-            className={connected ? 'bg-teal text-white' : user.googleReconnectNeeded ? 'border-amber-300 text-amber-800' : ''}
+            className={connected ? 'bg-teal text-ink' : user.googleReconnectNeeded ? 'border-amber-300 text-amber-800' : ''}
           >
             {connected ? <CalendarCheckIcon aria-hidden /> : <CalendarOffIcon aria-hidden />}
             {status}

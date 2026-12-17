@@ -54,7 +54,7 @@ export function PublicListCard({ list, showOwner = false }: Props) {
               <span
                 className={cn(
                   'flex size-4 shrink-0 items-center justify-center rounded border',
-                  item.done ? 'border-teal bg-teal text-white' : 'border-input',
+                  item.done ? 'border-teal bg-teal text-ink' : 'border-input',
                 )}
                 aria-hidden
               >

@@ -33,7 +33,7 @@ export function UserMenu() {
         >
           <Avatar className="size-8">
             {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-            <AvatarFallback className="bg-teal text-white">{initials(user.name)}</AvatarFallback>
+            <AvatarFallback className="bg-teal text-ink">{initials(user.name)}</AvatarFallback>
           </Avatar>
           {waiting > 0 && (
             <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-destructive ring-2 ring-card" aria-hidden />

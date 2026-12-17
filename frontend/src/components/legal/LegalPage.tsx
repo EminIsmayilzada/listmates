@@ -24,7 +24,7 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3 sm:px-6">
           <Link to="/" className="flex items-center gap-2 font-extrabold tracking-tight">
-            <span className="grid size-8 place-items-center rounded-lg bg-teal text-white" aria-hidden="true">
+            <span className="grid size-8 place-items-center rounded-lg bg-teal text-ink" aria-hidden="true">
               L
             </span>
             ListMates

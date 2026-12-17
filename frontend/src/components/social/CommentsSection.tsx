@@ -55,7 +55,7 @@ export function CommentsSection({ listId, ownerId, items, viewerId }: Props) {
       {comments.isError && (
         <p className="text-sm text-muted-foreground">
           Couldn’t load the comments: {comments.error.message}{' '}
-          <button type="button" className="text-teal underline-offset-2 hover:underline" onClick={() => comments.refetch()}>
+          <button type="button" className="text-teal-dark underline-offset-2 hover:underline" onClick={() => comments.refetch()}>
             Try again
           </button>
         </p>

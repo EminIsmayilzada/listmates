@@ -67,7 +67,7 @@ export function GroupsPage() {
                   {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
                 </span>
                 {group.isLeader && (
-                  <span className="inline-flex items-center gap-1 text-teal">
+                  <span className="inline-flex items-center gap-1 text-teal-dark">
                     <CrownIcon className="size-4" />
                     You lead it
                   </span>

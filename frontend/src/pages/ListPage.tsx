@@ -84,7 +84,7 @@ export function ListPage() {
         {group.data && (
           <Link
             to={`/groups/${group.data.id}`}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-teal hover:underline"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-dark hover:underline"
           >
             <UsersRoundIcon className="size-4" />
             {group.data.name} · {group.data.memberCount} members

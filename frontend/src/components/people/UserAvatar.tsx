@@ -14,7 +14,7 @@ export function UserAvatar({ name, avatarUrl, className, fallbackClassName }: Pr
     <Avatar className={cn('size-9', className)}>
       {/* Google pictures load only without a referrer */}
       {avatarUrl && <AvatarImage src={avatarUrl} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback className={cn('bg-teal text-white', fallbackClassName)}>{initials(name)}</AvatarFallback>
+      <AvatarFallback className={cn('bg-teal text-ink', fallbackClassName)}>{initials(name)}</AvatarFallback>
     </Avatar>
   )
 }

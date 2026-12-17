@@ -148,7 +148,7 @@ function MyTaskRow({ task, saving, onDone }: { task: MyTask; saving: boolean; on
             {task.listTitle}
           </Link>
           {task.groupName && (
-            <Link to={`/groups/${task.groupId}`} className="inline-flex items-center gap-1 text-teal hover:underline">
+            <Link to={`/groups/${task.groupId}`} className="inline-flex items-center gap-1 text-teal-dark hover:underline">
               <UsersRoundIcon className="size-3.5" />
               {task.groupName}
             </Link>

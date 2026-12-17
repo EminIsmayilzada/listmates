@@ -94,7 +94,7 @@ export function NotificationsBell() {
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs text-teal"
+            className="h-7 text-xs text-teal-dark"
             disabled={count === 0 || readAll.isPending}
             onClick={() => readAll.mutate()}
           >
