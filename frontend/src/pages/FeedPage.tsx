@@ -74,8 +74,8 @@ export function FeedPage() {
 
       {lists.length > 0 && (
         <ul className="space-y-4">
-          {lists.map((list) => (
-            <PublicListCard key={list.id} list={list} showOwner />
+          {lists.map((list, index) => (
+            <PublicListCard key={list.id} list={list} index={index} showOwner />
           ))}
         </ul>
       )}

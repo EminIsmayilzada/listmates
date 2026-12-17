@@ -106,8 +106,8 @@ export function MyListsPage() {
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={lists.data.map((list) => list.id)} strategy={rectSortingStrategy}>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {lists.data.map((list) => (
-                <ListCard key={list.id} list={list} onRename={setRenaming} onDelete={setDeleting} />
+              {lists.data.map((list, index) => (
+                <ListCard key={list.id} list={list} index={index} onRename={setRenaming} onDelete={setDeleting} />
               ))}
             </ul>
           </SortableContext>

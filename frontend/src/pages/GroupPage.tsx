@@ -91,8 +91,8 @@ export function GroupPage() {
           <EmptyState icon={ListTodoIcon}>No group lists yet. Create one and assign its tasks to members.</EmptyState>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">
-            {data.lists.map((list) => (
-              <PublicListCard key={list.id} list={list} />
+            {data.lists.map((list, index) => (
+              <PublicListCard key={list.id} list={list} index={index} />
             ))}
           </ul>
         )}

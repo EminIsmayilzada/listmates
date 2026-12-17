@@ -5,7 +5,7 @@ import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
 import { timeAgo } from '@/lib/dates'
 import { VISIBILITY_STRIPS } from '@/lib/lists'
 import type { FeedList, TodoList } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, riseDelay } from '@/lib/utils'
 
 import { UserAvatar } from './UserAvatar'
 
@@ -15,15 +15,19 @@ type Props = {
   list: TodoList | FeedList
   /** In the feed: who owns the list and when it last changed, above the title. */
   showOwner?: boolean
+  /** Its place on the page, for the staggered entrance. */
+  index?: number
 }
 
 /** Someone's list on their profile or in the feed: title, a few tasks, and how many are done. */
-export function PublicListCard({ list, showOwner = false }: Props) {
+export function PublicListCard({ list, showOwner = false, index = 0 }: Props) {
   const total = list.items.length
   const done = list.items.filter((item) => item.done).length
   const owner = 'owner' in list ? list.owner : null
   return (
-    <li className="relative flex flex-col gap-3 overflow-hidden rounded-lg border border-border bg-card p-4 pt-5 transition-[box-shadow,border-color] hover:border-line-strong hover:shadow-[0_4px_16px_rgb(11_18_32/0.06)]">
+    <li
+      style={{ animationDelay: riseDelay(index) }}
+      className="relative flex animate-rise flex-col gap-3 overflow-hidden rounded-lg border border-border bg-card p-4 pt-5 transition-[box-shadow,border-color] hover:border-line-strong hover:shadow-[0_4px_16px_rgb(11_18_32/0.06)]">
       <span className={cn('absolute inset-x-0 top-0 h-1', VISIBILITY_STRIPS[list.visibility])} aria-hidden="true" />
       {showOwner && (
         <div className="flex items-center gap-2 text-sm">

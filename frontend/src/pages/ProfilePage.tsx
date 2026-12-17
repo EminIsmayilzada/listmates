@@ -90,8 +90,8 @@ export function ProfilePage() {
         )}
         {lists.data && lists.data.length > 0 && (
           <ul className="grid gap-4 sm:grid-cols-2">
-            {lists.data.map((list) => (
-              <PublicListCard key={list.id} list={list} />
+            {lists.data.map((list, index) => (
+              <PublicListCard key={list.id} list={list} index={index} />
             ))}
           </ul>
         )}

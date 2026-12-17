@@ -41,6 +41,14 @@ export function ReactionBar({ listId, itemId, reactions, variant, className }: P
 
 function ReactionChip({ entry, small, onClick }: { entry: ReactionCount; small: boolean; onClick: () => void }) {
   const { emoji, count, reacted } = entry
+  // Bump the number when it changes (yours or someone else's reaction), not when the page loads.
+  // A new key restarts the animation on every change.
+  const [seenCount, setSeenCount] = useState(count)
+  const [bumps, setBumps] = useState(0)
+  if (count !== seenCount) {
+    setSeenCount(count)
+    setBumps((n) => n + 1)
+  }
   return (
     <button
       type="button"
@@ -56,7 +64,11 @@ function ReactionChip({ entry, small, onClick }: { entry: ReactionCount; small: 
       )}
     >
       <span className={small ? 'text-sm leading-none' : 'text-base leading-none'}>{emoji}</span>
-      {count > 0 && <span className="tabular-nums">{count}</span>}
+      {count > 0 && (
+        <span key={bumps} className={cn('inline-block tabular-nums', bumps > 0 && 'animate-bump')}>
+          {count}
+        </span>
+      )}
     </button>
   )
 }

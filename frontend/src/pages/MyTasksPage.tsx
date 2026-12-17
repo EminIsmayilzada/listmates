@@ -9,6 +9,7 @@ import { TaskBadges } from '@/components/lists/TaskBadges'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
+import { burstConfetti } from '@/lib/confetti'
 import { errorMessage } from '@/lib/errors'
 import { fetchList, listKey, saveList } from '@/lib/lists'
 import { fetchMyTasks, MY_TASKS_KEY, sectionOf, type TaskSection } from '@/lib/tasks'
@@ -49,6 +50,8 @@ export function MyTasksPage() {
     onSuccess: (saved, { task, done }) => {
       queryClient.setQueryData(listKey(saved.id), saved)
       if (done) {
+        // That was the list's last open task: the row is already gone, so the burst starts mid-page.
+        if (saved.items.every((item) => item.done)) burstConfetti()
         toast.success(`Done: ${task.text}`, {
           duration: 6000, // time to reach Undo
           action: { label: 'Undo', onClick: () => toggle.mutate({ task, done: false }) },
