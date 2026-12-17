@@ -101,7 +101,7 @@ export function NotesEditor({ listId, initialNotes, editable }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold">Notes</h2>
+        <h2 className="text-base font-semibold">Notes</h2>
         {editable && (
           <span className="text-xs text-muted-foreground" aria-live="polite">
             {state === 'idle' && 'Type / for headings, checklists, images and files'}

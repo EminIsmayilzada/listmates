@@ -16,8 +16,9 @@ import { useGroup, useMyGroups } from '@/hooks/useGroups'
 import { useListVisibility } from '@/hooks/useListItems'
 import { useReactions } from '@/hooks/useSocial'
 import { isApiError } from '@/lib/api'
-import { fetchList, listKey } from '@/lib/lists'
+import { fetchList, listKey, VISIBILITY_STRIPS } from '@/lib/lists'
 import type { Visibility } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 /** One list: its tasks and notes. Lists of other people open read-only. */
 export function ListPage() {
@@ -74,8 +75,8 @@ export function ListPage() {
           My lists
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="min-w-0 text-2xl font-bold tracking-tight break-words sm:text-3xl">{data.title}</h1>
-          <VisibilityBadge visibility={data.visibility} className="mt-1.5" />
+          <h1 className="min-w-0 text-[26px] leading-tight font-bold tracking-[-0.03em] break-words sm:text-[30px]">{data.title}</h1>
+          <VisibilityBadge visibility={data.visibility} className="mt-2" />
         </div>
         {data.description && <p className="text-muted-foreground">{data.description}</p>}
         {social && reactions.data && (
@@ -99,7 +100,8 @@ export function ListPage() {
         )}
       </div>
 
-      <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+      <section className="relative overflow-hidden rounded-lg border border-border bg-card p-4 pt-5 sm:p-6 sm:pt-7">
+        <span className={cn('absolute inset-x-0 top-0 h-1', VISIBILITY_STRIPS[data.visibility])} aria-hidden="true" />
         <TaskList
           list={data}
           editable={editable}
@@ -108,10 +110,10 @@ export function ListPage() {
         />
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+      <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
         {!editable && data.notes.length === 0 ? (
           <div className="space-y-3">
-            <h2 className="text-lg font-semibold">Notes</h2>
+            <h2 className="text-base font-semibold">Notes</h2>
             <p className="text-sm text-muted-foreground">No notes.</p>
           </div>
         ) : (
@@ -120,7 +122,7 @@ export function ListPage() {
       </section>
 
       {social && user && (
-        <section className="rounded-xl border border-border bg-card p-4 sm:p-6">
+        <section className="rounded-lg border border-border bg-card p-4 sm:p-6">
           <CommentsSection listId={data.id} ownerId={data.ownerId} items={data.items} viewerId={user.id} />
         </section>
       )}
@@ -150,12 +152,12 @@ function ListPageSkeleton() {
     <div className="mx-auto max-w-3xl space-y-6" aria-label="Loading list">
       <Skeleton className="h-4 w-20" />
       <Skeleton className="h-9 w-2/3" />
-      <div className="space-y-3 rounded-xl border border-border bg-card p-6">
+      <div className="space-y-3 rounded-lg border border-border bg-card p-6">
         <Skeleton className="h-5 w-24" />
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
       </div>
-      <Skeleton className="h-40 w-full rounded-xl" />
+      <Skeleton className="h-40 w-full rounded-lg" />
     </div>
   )
 }

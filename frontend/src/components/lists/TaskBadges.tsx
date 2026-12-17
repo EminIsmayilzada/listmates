@@ -44,7 +44,7 @@ export function TaskBadges({ item }: { item: Item }) {
         </span>
       )}
       {item.repeatDaily && (
-        <Badge className="bg-[#E3EAF4] text-[#34598A]">
+        <Badge className="bg-coral-soft text-coral-dark">
           <RepeatIcon />
           Daily
         </Badge>

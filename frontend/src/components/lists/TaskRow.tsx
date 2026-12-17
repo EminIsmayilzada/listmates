@@ -84,8 +84,8 @@ export function TaskRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'group flex min-h-11 items-start gap-2 rounded-lg px-1 py-0.5 hover:bg-muted/60',
-        isDragging && 'relative z-10 bg-card shadow-md ring-2 ring-teal/40',
+        'group flex min-h-11 items-start gap-2 rounded-md px-1 py-0.5 hover:bg-muted/60',
+        isDragging && 'relative z-10 bg-card shadow-md ring-2 ring-teal-bright/50',
       )}
     >
       {editable && (

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { VisibilityBadge } from '@/components/lists/VisibilityBadge'
 import { timeAgo } from '@/lib/dates'
+import { VISIBILITY_STRIPS } from '@/lib/lists'
 import type { FeedList, TodoList } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +23,8 @@ export function PublicListCard({ list, showOwner = false }: Props) {
   const done = list.items.filter((item) => item.done).length
   const owner = 'owner' in list ? list.owner : null
   return (
-    <li className="relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-shadow hover:shadow-sm">
+    <li className="relative flex flex-col gap-3 overflow-hidden rounded-lg border border-border bg-card p-4 pt-5 transition-[box-shadow,border-color] hover:border-line-strong hover:shadow-[0_4px_16px_rgb(11_18_32/0.06)]">
+      <span className={cn('absolute inset-x-0 top-0 h-1', VISIBILITY_STRIPS[list.visibility])} aria-hidden="true" />
       {showOwner && (
         <div className="flex items-center gap-2 text-sm">
           {owner ? (
@@ -53,12 +55,12 @@ export function PublicListCard({ list, showOwner = false }: Props) {
             <li key={item.id} className="flex items-center gap-2">
               <span
                 className={cn(
-                  'flex size-4 shrink-0 items-center justify-center rounded border',
-                  item.done ? 'border-teal bg-teal text-ink' : 'border-input',
+                  'flex size-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px]',
+                  item.done ? 'border-teal bg-teal text-white' : 'border-input',
                 )}
                 aria-hidden
               >
-                {item.done && <CheckIcon className="size-3" />}
+                {item.done && <CheckIcon className="size-3" strokeWidth={3} />}
               </span>
               <span className={cn('truncate', item.done && 'text-muted-foreground line-through')}>{item.text}</span>
             </li>

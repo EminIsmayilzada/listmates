@@ -51,7 +51,7 @@ function ReactionChip({ entry, small, onClick }: { entry: ReactionCount; small: 
         'inline-flex items-center gap-1 rounded-full border transition-colors',
         small ? 'h-7 px-2 text-xs' : 'h-8 px-2.5 text-sm',
         reacted
-          ? 'border-teal/50 bg-teal-soft font-semibold text-teal-dark'
+          ? 'border-coral/40 bg-coral-soft font-semibold text-coral-dark'
           : 'border-border bg-card text-muted-foreground hover:bg-muted',
       )}
     >
@@ -107,7 +107,7 @@ export function ReactionPicker({
                   react(emoji)
                   setPicking(false)
                 }}
-                className={cn('rounded-md p-1.5 text-lg leading-none hover:bg-muted', mine && 'bg-teal-soft')}
+                className={cn('rounded-md p-1.5 text-lg leading-none hover:bg-muted', mine && 'bg-coral-soft')}
                 aria-label={mine ? `Remove your ${emoji} reaction` : `React with ${emoji}`}
                 aria-pressed={mine}
               >

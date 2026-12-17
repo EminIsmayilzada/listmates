@@ -83,7 +83,7 @@ export function TaskList({ list, editable, itemReactions, members }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold">Tasks</h2>
+        <h2 className="text-base font-semibold">Tasks</h2>
         {list.items.length > 0 && (
           <span className="text-sm text-muted-foreground">
             {done} of {list.items.length} done
