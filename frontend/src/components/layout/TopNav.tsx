@@ -54,7 +54,7 @@ export function TopNav() {
                   // A 2px underline on the bar's bottom edge marks the page you are on.
                   '-mb-px flex items-center gap-1.5 border-b-2 px-2.5 text-sm whitespace-nowrap transition-colors xl:px-3',
                   isActive
-                    ? 'border-teal font-semibold text-teal-dark'
+                    ? 'border-teal-bright font-semibold text-teal-dark'
                     : 'border-transparent font-medium text-muted-foreground hover:border-line-strong hover:text-foreground',
                 )
               }

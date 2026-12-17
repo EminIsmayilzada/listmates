@@ -218,8 +218,8 @@ function Report({ report }: { report: MonthlyReport }) {
             </ol>
           </section>
 
-          <section className="rounded-xl bg-teal px-5 py-6 text-ink sm:px-8">
-            <h3 className="text-sm font-semibold tracking-wide text-ink/75 uppercase">Compared with {before}</h3>
+          <section className="rounded-xl bg-teal px-5 py-6 text-white sm:px-8">
+            <h3 className="text-sm font-semibold tracking-wide text-white uppercase">Compared with {before}</h3>
             <p className="mt-2 text-lg font-medium sm:text-xl">{ai.comparison}</p>
           </section>
 

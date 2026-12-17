@@ -6,21 +6,25 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ListMates brand colors (see frontend/DESIGN.md). Use as bg-teal, text-ink, bg-coral-soft, ...
-   Text on bg-teal or bg-coral is always ink: white text on them is too faint to read. */
+   bg-teal and bg-coral are the deeper shades and always carry white text.
+   teal-bright and coral-bright are the lighter brand colors, only for fills without text
+   (list card strips, focus rings, decoration): white text on them is too faint to read. */
 @theme {
     --color-ink: #0B1220;
     --color-ink-muted: #5B6472;
     --color-page: #FFFFFF;
-    --color-teal: #4BA39F;          /* fills: buttons, header band, checked boxes */
-    --color-teal-hover: #3E8E8A;
-    --color-teal-dark: #2D6F6C;     /* teal text and links on white */
-    --color-teal-light: #9DCFCB;
-    --color-teal-soft: #EAF5F4;
-    --color-coral: #EA9574;         /* social accents */
-    --color-coral-hover: #E3825D;
-    --color-coral-dark: #A84E2C;    /* coral text on coral-soft */
-    --color-coral-light: #F7C9B5;
-    --color-coral-soft: #FDF0EA;
+    --color-teal: #0E9E93;          /* fills with white text (3.3:1, keep it large or bold): buttons, header band */
+    --color-teal-hover: #0B877E;
+    --color-teal-bright: #14C2B5;   /* no text on it: Personal strip, focus ring */
+    --color-teal-dark: #0B6E66;     /* teal text and links on white (6.1:1) */
+    --color-teal-light: #7FE3DA;
+    --color-teal-soft: #E3F7F5;
+    --color-coral: #F0541F;         /* fills with white text (3.5:1, keep it large or bold): coral buttons, badges, tags */
+    --color-coral-hover: #DC4614;
+    --color-coral-bright: #FF7A4D;  /* no text on it: Group strip, decoration */
+    --color-coral-dark: #B43A0E;    /* coral text on coral-soft (5.3:1) */
+    --color-coral-light: #FFB89E;
+    --color-coral-soft: #FFF0EA;
     --color-line: #E5E7EB;
     --color-line-strong: #D1D5DB;
 
@@ -88,23 +92,23 @@
     --card-foreground: #0B1220;
     --popover: #FFFFFF;
     --popover-foreground: #0B1220;
-    --primary: #4BA39F;             /* teal: main buttons */
-    --primary-foreground: #0B1220;  /* ink on teal (6.3:1); white would be 3.0:1 */
-    --secondary: #EAF5F4;           /* soft teal */
-    --secondary-foreground: #2D6F6C;
+    --primary: #0E9E93;             /* teal: main buttons */
+    --primary-foreground: #FFFFFF;  /* white on #0E9E93 is 3.3:1: button labels are semibold */
+    --secondary: #E3F7F5;           /* soft teal */
+    --secondary-foreground: #0B6E66;
     --muted: #F4F5F7;
     --muted-foreground: #5B6472;
-    --accent: #EAF5F4;
-    --accent-foreground: #2D6F6C;
+    --accent: #E3F7F5;
+    --accent-foreground: #0B6E66;
     --destructive: #DC2626;
     --border: #E5E7EB;              /* line */
     --input: #D1D5DB;               /* line-strong */
-    --ring: #4BA39F;
-    --chart-1: #4BA39F;             /* teal */
-    --chart-2: #EA9574;             /* coral */
-    --chart-3: #2D6F6C;
-    --chart-4: #F7C9B5;
-    --chart-5: #9DCFCB;
+    --ring: #14C2B5;                /* teal-bright */
+    --chart-1: #14C2B5;             /* teal */
+    --chart-2: #FF7A4D;             /* coral */
+    --chart-3: #0B6E66;
+    --chart-4: #FFB89E;
+    --chart-5: #7FE3DA;
     --radius: 0.375rem;             /* 6px cards; rounded-md is about 5px for buttons and inputs */
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);

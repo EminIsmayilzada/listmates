@@ -57,7 +57,7 @@ export function UserMenu() {
             <UserPlusIcon />
             Follow requests
             {waiting > 0 && (
-              <span className="ml-auto rounded-[4px] bg-coral px-1.5 text-xs font-bold text-ink">{waiting}</span>
+              <span className="ml-auto rounded-[4px] bg-coral px-1.5 text-xs font-bold text-white">{waiting}</span>
             )}
           </Link>
         </DropdownMenuItem>

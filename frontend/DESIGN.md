@@ -8,7 +8,7 @@ This plan covers styling only. No backend changes, and no changes to routes or d
 
 | Topic         | Choice |
 |---------------|--------|
-| Palette       | Teal `#4BA39F` + coral `#EA9574` (picked by Ali after two mockups; petrol `#214752` was too dark) |
+| Palette       | Teal `#14C2B5` + coral `#FF7A4D` (Ali first picked `#4BA39F` + `#EA9574` after two mockups, then asked for more saturated versions; petrol `#214752` was too dark) |
 | Color use     | Accents plus a few solid color blocks |
 | Shapes        | Small radius (4–6px), hairline borders, no soft shadows |
 | Font          | Space Grotesk |
@@ -21,28 +21,35 @@ This plan covers styling only. No backend changes, and no changes to routes or d
 
 | Token            | Value     | Used for |
 |------------------|-----------|----------|
-| `teal`           | `#4BA39F` | Primary buttons, header band, active tab underline, checked boxes, focus ring |
-| `teal-hover`     | `#3E8E8A` | Button hover |
-| `teal-strong`    | `#2D6F6C` | Teal text and links on white (5.8:1), active tab text |
-| `teal-light`     | `#9DCFCB` | Network strip |
-| `teal-soft`      | `#EAF5F4` | Today panel, empty states, secondary buttons, Network badge |
-| `coral`          | `#EA9574` | Accents: New list button on the band, unread badge, Group strip and badge, active reaction border, nudge |
-| `coral-strong`   | `#A84E2C` | Coral text on `coral-soft` (5.0:1) |
-| `coral-light`    | `#F7C9B5` | Public strip |
-| `coral-soft`     | `#FDF0EA` | Public badge, active reaction chip, notification highlight |
-| `ink`            | `#0B1220` | Main text, and all text on teal or coral fills |
+| `teal`           | `#0E9E93` | Fills that carry white text: primary buttons, header band, checked boxes, avatars |
+| `teal-hover`     | `#0B877E` | Button hover |
+| `teal-bright`    | `#14C2B5` | The brand teal, only where there is no text: Personal strip, active tab underline, focus ring |
+| `teal-strong`    | `#0B6E66` | Teal text and links on white (5.8:1), active tab text |
+| `teal-light`     | `#7FE3DA` | Network strip |
+| `teal-soft`      | `#E3F7F5` | Today panel, empty states, secondary buttons, Network badge, Due badge |
+| `coral`          | `#F0541F` | Fills that carry white text: New list button on the band, unread and request badges, header tag |
+| `coral-hover`    | `#DC4614` | Coral button hover |
+| `coral-bright`   | `#FF7A4D` | The brand coral, only where there is no text: Group strip, logo dot |
+| `coral-strong`   | `#B43A0E` | Coral text on `coral-soft` (5.0:1) |
+| `coral-light`    | `#FFB89E` | Public strip, Group badge (with `#7A2E10` text, 5.5:1) |
+| `coral-soft`     | `#FFF0EA` | Public badge, Daily badge, your own reaction chip, notification highlight |
+| `ink`            | `#0B1220` | Main text |
 | `ink-muted`      | `#5B6472` | Secondary text (6:1 on white) |
 | `line`           | `#E5E7EB` | Hairline borders and dividers |
 | `line-strong`    | `#D1D5DB` | Input borders, card border on hover |
 | `page` / `card`  | `#FFFFFF` | Page and card background |
 | `danger`         | `#DC2626` on `#FEF2F2` | Overdue, missed, delete |
 
-**Contrast rule:** text on teal and on coral fills is always ink, never white.
-White on `#4BA39F` is only 3.0:1 and white on `#EA9574` only 2.3:1, both too faint for
-normal text; ink is 6.3:1 on teal and 8.1:1 on coral. Teal text on white uses `teal-strong`.
+**Contrast rule:** text on teal and on coral fills is white. Ali chose light text after step 2,
+then asked for more saturated colors after step 3, so the fills are brighter than a strict
+4.5:1 allows: white is 3.3:1 on `teal` `#0E9E93` and 3.5:1 on `coral` `#F0541F`. That passes
+for large text (the band title) and is acceptable for bold labels; keep any text on these
+fills large, semibold or bold, never small and regular. The brightest `#14C2B5` and
+`#FF7A4D` are kept for strips and decoration with no text on them. Teal text on white uses
+`teal-strong` (6.1:1).
 
 List card strip colors (4px top edge, matching the visibility badge):
-Personal `#4BA39F` · Network `#9DCFCB` · Public `#F7C9B5` · Group `#EA9574`.
+Personal `#14C2B5` · Network `#7FE3DA` · Public `#FFB89E` · Group `#FF7A4D`.
 
 Shape: cards and dialogs 6px; buttons, inputs, chips and checkboxes 4px. Borders are 1px `line`.
 No blurred shadows, except one small shadow on floating layers (popovers, menus, toasts) so they
@@ -69,7 +76,7 @@ counters and dates use `tabular-nums`.
    Feed, Profile, People, Game (word grid and sudoku colors), Report (chart in teal and
    coral), Settings, Search and Follow requests.
    *Commit: "Restyle tasks, groups, feed and other pages"*
-5. **Sign-in page.** Split layout: a teal block on the left with a large ink "ListMates" title and
+5. **Sign-in page.** Split layout: a teal block on the left with a large white "ListMates" title and
    the tagline, plus a coral accent; the Google sign-in on the right. On a phone the
    two halves stack.
    *Commit: "Add split layout to sign-in page"*

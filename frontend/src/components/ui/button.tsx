@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary font-semibold text-primary-foreground hover:bg-teal-hover",
         // Coral call to action, for use on a teal surface (the page header band).
-        coral: "bg-coral font-semibold text-ink hover:bg-coral-hover",
+        coral: "bg-coral font-semibold text-white hover:bg-coral-hover",
         outline:
           "border-input bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

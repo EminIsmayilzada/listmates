@@ -7,9 +7,9 @@ import { cn } from '@/lib/utils'
 
 const STYLES: Record<Visibility, { className: string; icon: typeof GlobeIcon }> = {
   personal: { className: 'bg-muted text-muted-foreground', icon: LockIcon },
-  network: { className: 'bg-[#E3EAF4] text-[#34598A]', icon: UsersRoundIcon },
-  public: { className: 'bg-teal-soft text-teal-dark', icon: GlobeIcon },
-  group: { className: 'bg-[#ECE8F8] text-[#5B3FB8]', icon: UsersIcon },
+  network: { className: 'bg-teal-soft text-teal-dark', icon: UsersRoundIcon },
+  public: { className: 'bg-coral-soft text-coral-dark', icon: GlobeIcon },
+  group: { className: 'bg-coral-light text-[#7A2E10]', icon: UsersIcon },
 }
 
 export function VisibilityBadge({ visibility, className }: { visibility: Visibility; className?: string }) {
