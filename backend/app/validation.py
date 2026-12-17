@@ -416,17 +416,40 @@ def check_comment_body(body: dict) -> dict:
 
 # --- Reactions -----------------------------------------------------------------
 
-REACTION_EMOJIS = ("👍", "❤️", "🔥", "👏", "😂", "💪")
-# A heart sent without its variation selector (U+FE0F) is still the heart.
-EMOJI_ALIASES = {"❤": "❤️"}
+# Lists get cheering reactions; tasks get a mix of cheering and friendly teasing (a task can be
+# reacted to before it's done). Task reactions saved with an emoji that is no longer in the set
+# stay in the database but are left out of the counts.
+LIST_REACTION_EMOJIS = ("👍", "❤️", "🔥", "👏", "😂", "💪")
+TASK_REACTION_EMOJIS = ("🔥", "👏", "💪", "👀", "🐌", "💀")
+# Sent with a nudge about a missed daily task: friendly mocking.
+NUDGE_EMOJIS = ("💀", "🪦", "🫵", "🐌", "😶‍🌫️", "🤮")
+# The same emoji sent without its variation selector (U+FE0F) is still that emoji.
+EMOJI_ALIASES = {"❤": "❤️", "😶‍🌫": "😶‍🌫️"}
 
 
-def check_emoji(emoji: str) -> str:
-    """One of the reaction emojis. Returns it in its stored form."""
+def check_emoji(emoji: str, on_task: bool = False) -> str:
+    """One of the reaction emojis for a list, or for a task when on_task. Returns its stored form."""
     emoji = EMOJI_ALIASES.get(emoji, emoji)
-    if emoji not in REACTION_EMOJIS:
+    allowed, target = (TASK_REACTION_EMOJIS, "tasks") if on_task else (LIST_REACTION_EMOJIS, "lists")
+    if emoji not in allowed:
         raise validation_error([{"field": "emoji",
-                                 "message": "Reactions can be " + " ".join(REACTION_EMOJIS) + "."}])
+                                 "message": f"Reactions on {target} can be " + " ".join(allowed) + "."}])
+    return emoji
+
+
+def check_nudge_body(raw: bytes) -> str | None:
+    """The optional nudge body {"emoji": one of NUDGE_EMOJIS}. No body means a nudge with no emoji."""
+    if not raw.strip():
+        return None
+    body = parse_json_object(raw)
+    details = [{"field": name, "message": "Unknown field."} for name in body if name != "emoji"]
+    emoji = body.get("emoji")
+    if isinstance(emoji, str):
+        emoji = EMOJI_ALIASES.get(emoji, emoji)
+    if emoji is not None and emoji not in NUDGE_EMOJIS:
+        details.append({"field": "emoji", "message": "Nudges can be " + " ".join(NUDGE_EMOJIS) + "."})
+    if details:
+        raise validation_error(details)
     return emoji
 
 

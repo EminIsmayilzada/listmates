@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useToggleReaction } from '@/hooks/useSocial'
-import { REACTION_EMOJIS } from '@/lib/social'
+import { LIST_REACTION_EMOJIS, TASK_REACTION_EMOJIS } from '@/lib/social'
 import type { ReactionCount } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -13,7 +13,7 @@ type Props = {
   /** null for the list itself. */
   itemId: string | null
   reactions: ReactionCount[]
-  /** "full": all six emojis (the list). "compact": only the used ones (a task; add more with ReactionPicker). */
+  /** "full": all six list emojis (the list). "compact": only the used ones (a task; add more with ReactionPicker). */
   variant: 'full' | 'compact'
   className?: string
 }
@@ -28,7 +28,7 @@ export function ReactionBar({ listId, itemId, reactions, variant, className }: P
     toggle.mutate({ emoji, itemId, on: !reacted })
   }
 
-  const shown = variant === 'full' ? REACTION_EMOJIS.map((emoji) => byEmoji.get(emoji) ?? { emoji, count: 0, reacted: false }) : reactions
+  const shown = variant === 'full' ? LIST_REACTION_EMOJIS.map((emoji) => byEmoji.get(emoji) ?? { emoji, count: 0, reacted: false }) : reactions
 
   return (
     <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
@@ -73,7 +73,7 @@ function ReactionChip({ entry, small, onClick }: { entry: ReactionCount; small: 
   )
 }
 
-/** The small "add a reaction" button for a task, opening the six emojis. */
+/** The small "add a reaction" button for a task, opening the six task emojis. */
 export function ReactionPicker({
   listId,
   itemId,
@@ -109,7 +109,7 @@ export function ReactionPicker({
       </PopoverTrigger>
       <PopoverContent className="w-auto p-1.5" align="end">
         <div className="flex gap-1">
-          {REACTION_EMOJIS.map((emoji) => {
+          {TASK_REACTION_EMOJIS.map((emoji) => {
             const mine = byEmoji.get(emoji)?.reacted ?? false
             return (
               <button

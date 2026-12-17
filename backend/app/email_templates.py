@@ -66,10 +66,12 @@ def _text_footer(settings_url: str) -> str:
 
 # --- Nudge --------------------------------------------------------------------------------------
 
-def nudge_email(nudger_name: str, task_text: str, list_url: str, settings_url: str) -> Email:
-    subject = f"{nudger_name} nudged you about '{task_text}'"
+def nudge_email(nudger_name: str, task_text: str, list_url: str, settings_url: str,
+                emoji: str | None = None) -> Email:
+    """emoji: the one the sender picked (validation.NUDGE_EMOJIS); a plain nudge waves 👋."""
+    subject = f"{nudger_name} nudged you {emoji + ' ' if emoji else ''}about '{task_text}'"
     body = (
-        f'<p style="margin:0 0 8px;font-size:22px;font-weight:700;">👋 {escape(nudger_name)} nudged you</p>'
+        f'<p style="margin:0 0 8px;font-size:22px;font-weight:700;">{emoji or "👋"} {escape(nudger_name)} nudged you</p>'
         f'<p style="margin:0 0 20px;">They noticed you missed your daily task '
         f'<strong style="color:{TEAL};">{escape(task_text)}</strong>. There\'s still time to get it done today.</p>'
         f'<p style="margin:0;">{_button(list_url, "Open the list")}</p>'

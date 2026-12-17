@@ -122,8 +122,8 @@ export function TaskList({ list, editable, itemReactions, members }: Props) {
                   onDelete={() => deleteItem(item.id)}
                   onAddSteps={(steps) => insertItemsAfter(item.id, steps)}
                   reactions={itemReactions && (itemReactions[item.id] ?? [])}
-                  onNudge={editable ? undefined : () => nudge.mutate(item.id)}
-                  nudging={nudge.isPending && nudge.variables === item.id}
+                  onNudge={editable ? undefined : (emoji) => nudge.mutate({ itemId: item.id, emoji })}
+                  nudging={nudge.isPending && nudge.variables.itemId === item.id}
                   members={members}
                 />
               ))}

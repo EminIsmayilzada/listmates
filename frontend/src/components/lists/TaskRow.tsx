@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { BellRingIcon, CheckIcon, GripVerticalIcon, SparklesIcon, XIcon } from 'lucide-react'
+import { GripVerticalIcon, SparklesIcon, XIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { AssigneeAvatars, AssigneePicker } from '@/components/groups/Assignees'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { ReactionBar, ReactionPicker } from '@/components/social/ReactionBar'
+import { NudgeButton } from '@/components/social/NudgeButton'
 import { MAX_ITEM_TEXT, SERVER_ITEM_ID } from '@/lib/lists'
 import type { GroupMember, Item, ReactionCount } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -28,8 +29,8 @@ type Props = {
   onAddSteps: (steps: string[]) => void
   /** This task's reactions; undefined when the list can't get reactions (someone else's Personal list). */
   reactions?: ReactionCount[]
-  /** Someone else's list: nudge the owner about this missed daily task (shown while item.canNudge). */
-  onNudge?: () => void
+  /** Someone else's list: nudge the owner about this missed daily task with an emoji (shown while item.canNudge). */
+  onNudge?: (emoji: string) => void
   nudging?: boolean
   /** Group lists: the group's members, to assign the task to (issue #12). */
   members?: GroupMember[]
@@ -55,8 +56,6 @@ export function TaskRow({
   nudging = false,
   members,
 }: Props) {
-  // canNudge is only sent on other people's lists: true means "missed, not nudged yet", false "already nudged".
-  const [nudged, setNudged] = useState(false)
   const [editing, setEditing] = useState(false)
   const [stepsOpen, setStepsOpen] = useState(false)
   // The server only knows saved tasks; a new one has a temporary tmp_... id until its save finishes.
@@ -148,22 +147,7 @@ export function TaskRow({
         <ReactionPicker listId={listId} itemId={item.id} reactions={reactions} className={cn('mt-1', HOVER_ONLY)} />
       )}
 
-      {onNudge && (item.canNudge || nudged) && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="mt-1.5 shrink-0"
-          disabled={!item.canNudge || nudging}
-          onClick={() => {
-            setNudged(true)
-            onNudge()
-          }}
-          title={item.canNudge ? 'Remind them about this daily task' : 'You already nudged them about this task today'}
-        >
-          {item.canNudge ? <BellRingIcon /> : <CheckIcon />}
-          {item.canNudge ? 'Nudge' : 'Nudged'}
-        </Button>
-      )}
+      {onNudge && <NudgeButton canNudge={item.canNudge} nudging={nudging} onNudge={onNudge} className="mt-1.5" />}
 
       {editable && !editing && (
         <div className="mt-1 flex items-center">

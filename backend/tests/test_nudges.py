@@ -27,8 +27,9 @@ def set_missed(client, item_id, days, list_id="list_102"):
     client.portal.call(save)
 
 
-def nudge(client, item_id="item_4", who="b", list_id="list_102"):
-    return client.post(f"/api/v1/lists/{list_id}/items/{item_id}/nudge", headers=auth(who))
+def nudge(client, item_id="item_4", who="b", list_id="list_102", **body):
+    return client.post(f"/api/v1/lists/{list_id}/items/{item_id}/nudge", headers=auth(who),
+                       **({"json": body} if body else {}))
 
 
 def find(client, model, **query):
@@ -41,9 +42,9 @@ def test_nudge_missed_yesterday(client):
     response = nudge(client)
     assert response.status_code == 201
     assert response.json()["data"] == {"listId": "list_102", "itemId": "item_4", "toId": "user-a",
-                                       "canNudge": False}
+                                       "emoji": None, "canNudge": False}
     [saved] = find(client, Nudge)
-    assert (saved.fromId, saved.toId, saved.day) == ("user-b", "user-a", "2026-12-01")
+    assert (saved.fromId, saved.toId, saved.day, saved.emoji) == ("user-b", "user-a", "2026-12-01", None)
     [note] = find(client, Notification, type="nudge")
     assert (note.userId, note.actorId, note.listId, note.itemId) == ("user-a", "user-b", "list_102", "item_4")
     assert note.text == "Leyla nudged you about 'Go to the gym'"
@@ -119,6 +120,66 @@ def test_missing_item_is_404(client):
 def test_bad_ids_are_400(client):
     assert nudge(client, "nope").status_code == 400
     assert nudge(client, list_id="nope").status_code == 400
+
+
+SKULL, HEADSTONE, POINT, SNAIL, FOG, VOMIT = "💀", "🪦", "🫵", "🐌", "😶‍🌫️", "🤮"
+
+
+@pytest.mark.parametrize("emoji", [SKULL, HEADSTONE, POINT, SNAIL, FOG, VOMIT])
+def test_nudge_with_an_emoji(client, emoji):
+    follow(client)
+    set_missed(client, "item_4", ["2026-11-30"])
+    response = nudge(client, emoji=emoji)
+    assert response.status_code == 201, response.text
+    assert response.json()["data"]["emoji"] == emoji
+    [saved] = find(client, Nudge)
+    assert saved.emoji == emoji
+    [note] = find(client, Notification, type="nudge")
+    assert note.text == f"Leyla nudged you {emoji} about 'Go to the gym'"
+
+
+def test_fog_without_variation_selector_is_the_fog(client):
+    follow(client)
+    set_missed(client, "item_4", ["2026-11-30"])
+    response = nudge(client, emoji="😶‍🌫")
+    assert response.json()["data"]["emoji"] == FOG
+
+
+def test_nudge_with_null_emoji_is_plain(client):
+    follow(client)
+    set_missed(client, "item_4", ["2026-11-30"])
+    response = nudge(client, emoji=None)
+    assert response.status_code == 201
+    assert response.json()["data"]["emoji"] is None
+
+
+@pytest.mark.parametrize("body, field", [({"emoji": "👍"}, "emoji"), ({"emoji": 5}, "emoji"),
+                                         ({"emoji": SNAIL, "note": "hi"}, "note")])
+def test_bad_nudge_body_is_400(client, body, field):
+    follow(client)
+    set_missed(client, "item_4", ["2026-11-30"])
+    response = nudge(client, **body)
+    assert response.status_code == 400
+    assert response.json()["error"]["details"][0]["field"] == field
+    assert find(client, Nudge) == []
+
+
+def test_nudge_body_must_be_a_json_object(client):
+    follow(client)
+    set_missed(client, "item_4", ["2026-11-30"])
+    response = client.post("/api/v1/lists/list_102/items/item_4/nudge", headers=auth("b"), content=b"[1]")
+    assert response.status_code == 400
+
+
+def test_bad_emoji_is_checked_after_role(client):
+    """Not a follower: 403 comes before the body check."""
+    set_missed(client, "item_1", ["2026-11-30"], list_id="list_101")
+    assert nudge(client, "item_1", list_id="list_101", emoji="👍").status_code == 403
+
+
+def test_bad_emoji_is_checked_before_business_rules(client):
+    follow(client)
+    assert nudge(client, emoji="👍").status_code == 400  # not missed (409) would come after
 
 
 def test_nudge_needs_sign_in(client):

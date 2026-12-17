@@ -896,21 +896,24 @@ async def remove_reaction(list_id: str, item_id: str | None, user_id: str, emoji
     return outcome.deleted_count == 1
 
 
-async def reaction_counts(list_id: str, viewer_id: str, emoji_order: tuple[str, ...]) -> dict:
+async def reaction_counts(list_id: str, viewer_id: str, list_emojis: tuple[str, ...],
+                          item_emojis: tuple[str, ...]) -> dict:
     """{"list": [...], "items": {itemId: [...]}} where each [...] is [{emoji, count, reacted}] for
-    the emojis used at least once, in emoji_order. reacted: the viewer added it."""
+    the emojis used at least once, in the order of list_emojis (the list) or item_emojis (its tasks).
+    Emojis not in that tuple are left out. reacted: the viewer added it."""
     counts: dict[str | None, dict[str, list]] = {}
     for doc in await Reaction.find({"listId": list_id}).to_list():
         entry = counts.setdefault(doc.itemId, {}).setdefault(doc.emoji, [0, False])
         entry[0] += 1
         entry[1] = entry[1] or doc.userId == viewer_id
 
-    def summary(target: dict[str, list]) -> list[dict]:
+    def summary(target: dict[str, list], emoji_order: tuple[str, ...]) -> list[dict]:
         return [{"emoji": emoji, "count": target[emoji][0], "reacted": target[emoji][1]}
                 for emoji in emoji_order if emoji in target]
 
-    return {"list": summary(counts.get(None, {})),
-            "items": {item_id: summary(target) for item_id, target in counts.items() if item_id is not None}}
+    items = {item_id: summary(target, item_emojis) for item_id, target in counts.items() if item_id is not None}
+    return {"list": summary(counts.get(None, {}), list_emojis),
+            "items": {item_id: found for item_id, found in items.items() if found}}
 
 
 # --- Nudges ------------------------------------------------------------------
@@ -921,10 +924,11 @@ async def nudged_item_ids(from_id: str, list_id: str, day: str) -> set[str]:
     return {nudge.itemId for nudge in found}
 
 
-async def save_nudge(from_id: str, to_id: str, list_id: str, item_id: str, day: str) -> bool:
+async def save_nudge(from_id: str, to_id: str, list_id: str, item_id: str, day: str,
+                     emoji: str | None = None) -> bool:
     """Save a nudge. False if from_id already nudged about this item on `day`."""
     try:
-        await Nudge(fromId=from_id, toId=to_id, listId=list_id, itemId=item_id, day=day).insert()
+        await Nudge(fromId=from_id, toId=to_id, listId=list_id, itemId=item_id, day=day, emoji=emoji).insert()
     except DuplicateKeyError:
         return False
     return True
