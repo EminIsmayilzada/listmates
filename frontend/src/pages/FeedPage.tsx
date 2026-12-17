@@ -2,6 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { NewspaperIcon, UserPlusIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { PageHeader } from '@/components/layout/PageHeader'
 import { PublicListCard } from '@/components/people/PublicListCard'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -22,21 +23,22 @@ export function FeedPage() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Feed</h1>
-          <p className="text-sm text-muted-foreground">What the people you follow are working on.</p>
-        </div>
-        {waiting > 0 && (
-          <Button variant="outline" asChild>
-            <Link to="/follow-requests">
-              <UserPlusIcon />
-              Follow requests
-              <span className="rounded-full bg-destructive px-1.5 text-xs font-semibold text-white">{waiting}</span>
-            </Link>
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Feed"
+        description="What the people you follow are working on."
+        action={
+          waiting > 0 && (
+            <Button variant="coral" asChild>
+              <Link to="/follow-requests">
+                <UserPlusIcon />
+                Follow requests
+                <span className="rounded-[4px] bg-ink px-1.5 text-xs font-bold text-white">{waiting}</span>
+              </Link>
+            </Button>
+          )
+        }
+        width="max-w-2xl"
+      />
 
       {feed.isPending && (
         <ul className="space-y-4" aria-label="Loading the feed">

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlusIcon } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type ComponentProps, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -26,7 +26,13 @@ import { createGroup, groupKey, GROUPS_KEY, MAX_GROUP_NAME } from '@/lib/groups'
 import { fetchFollowers, followersKey } from '@/lib/users'
 
 /** "New group": a name and some of the people who follow you (accepted). You become its leader. */
-export function NewGroupDialog({ userId }: { userId: string }) {
+type Props = {
+  userId: string
+  /** "coral" when the button sits on the teal PageHeader band. */
+  triggerVariant?: ComponentProps<typeof Button>['variant']
+}
+
+export function NewGroupDialog({ userId, triggerVariant }: Props) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [memberIds, setMemberIds] = useState<string[]>([])
@@ -68,7 +74,7 @@ export function NewGroupDialog({ userId }: { userId: string }) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
+        <Button variant={triggerVariant}>
           <PlusIcon />
           New group
         </Button>

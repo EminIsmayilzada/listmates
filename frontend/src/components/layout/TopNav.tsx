@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
+import { Logo } from './Logo'
 import { NAV_ITEMS } from './nav-items'
 import { NotificationsBell } from './NotificationsBell'
 import { PeopleSearch } from './PeopleSearch'
@@ -18,7 +19,7 @@ import { UserMenu } from './UserMenu'
 export function TopNav() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+      <div className="mx-auto flex h-15 max-w-6xl items-center gap-2 px-4 sm:px-6">
         {/* Phone and tablet: the sections move into a menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -38,25 +39,23 @@ export function TopNav() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Link to="/lists" className="flex shrink-0 items-center gap-2 font-extrabold tracking-tight">
-          <span className="grid size-8 place-items-center rounded-lg bg-teal text-ink" aria-hidden="true">
-            L
-          </span>
-          <span className="text-lg">ListMates</span>
+        <Link to="/lists" aria-label="ListMates, my lists">
+          <Logo />
         </Link>
 
         {/* Desktop: the sections sit in the bar */}
-        <nav className="ml-2 hidden items-center gap-0.5 lg:flex xl:ml-4 xl:gap-1" aria-label="Main">
+        <nav className="ml-2 hidden self-stretch lg:flex xl:ml-4" aria-label="Main">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors xl:px-3',
+                  // A 2px underline on the bar's bottom edge marks the page you are on.
+                  '-mb-px flex items-center gap-1.5 border-b-2 px-2.5 text-sm whitespace-nowrap transition-colors xl:px-3',
                   isActive
-                    ? 'bg-teal-soft text-teal-dark'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    ? 'border-teal font-semibold text-teal-dark'
+                    : 'border-transparent font-medium text-muted-foreground hover:border-line-strong hover:text-foreground',
                 )
               }
             >

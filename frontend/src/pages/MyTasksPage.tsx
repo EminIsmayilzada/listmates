@@ -3,6 +3,7 @@ import { CheckCircle2Icon, UsersRoundIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { PageHeader } from '@/components/layout/PageHeader'
 import { TaskBadges } from '@/components/lists/TaskBadges'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -61,10 +62,11 @@ export function MyTasksPage() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">My tasks</h1>
-        <p className="text-sm text-muted-foreground">Everything still to do from your lists, and group tasks assigned to you.</p>
-      </div>
+      <PageHeader
+        title="My tasks"
+        description="Everything still to do from your lists, and group tasks assigned to you."
+        width="max-w-2xl"
+      />
 
       {tasks.isPending && (
         <div className="space-y-3" aria-label="Loading your tasks">

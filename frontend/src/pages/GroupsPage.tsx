@@ -2,6 +2,7 @@ import { CrownIcon, UsersRoundIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { NewGroupDialog } from '@/components/groups/NewGroupDialog'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/hooks/useAuth'
@@ -14,13 +15,12 @@ export function GroupsPage() {
 
   return (
     <section className="mx-auto max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Groups</h1>
-          <p className="text-sm text-muted-foreground">Share lists with friends and split the tasks.</p>
-        </div>
-        {user && <NewGroupDialog userId={user.id} />}
-      </div>
+      <PageHeader
+        title="Groups"
+        description="Share lists with friends and split the tasks."
+        action={user && <NewGroupDialog userId={user.id} triggerVariant="coral" />}
+        width="max-w-3xl"
+      />
 
       {groups.isPending && (
         <div className="grid gap-4 sm:grid-cols-2" aria-label="Loading your groups">

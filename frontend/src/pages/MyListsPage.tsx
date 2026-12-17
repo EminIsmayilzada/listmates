@@ -14,6 +14,7 @@ import { NotebookTextIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { HeaderTag, PageHeader } from '@/components/layout/PageHeader'
 import { DeleteListDialog } from '@/components/lists/DeleteListDialog'
 import { ListCard } from '@/components/lists/ListCard'
 import { NewListDialog } from '@/components/lists/NewListDialog'
@@ -64,18 +65,22 @@ export function MyListsPage() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">My lists</h1>
-          {lists.data && lists.data.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              {lists.data.length} {lists.data.length === 1 ? 'list' : 'lists'} · {publicCount} of{' '}
-              {PUBLIC_LIST_LIMIT} Public · drag ⠿ to reorder
+      <PageHeader
+        title="My lists"
+        description={
+          lists.data &&
+          lists.data.length > 0 && (
+            <p>
+              {lists.data.length} {lists.data.length === 1 ? 'list' : 'lists'} ·{' '}
+              <HeaderTag>
+                {publicCount} of {PUBLIC_LIST_LIMIT} Public
+              </HeaderTag>{' '}
+              · drag ⠿ to reorder
             </p>
-          )}
-        </div>
-        <NewListDialog />
-      </div>
+          )
+        }
+        action={<NewListDialog triggerVariant="coral" />}
+      />
 
       <WeatherWidget />
 

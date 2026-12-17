@@ -33,10 +33,10 @@ export function UserMenu() {
         >
           <Avatar className="size-8">
             {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-            <AvatarFallback className="bg-teal text-ink">{initials(user.name)}</AvatarFallback>
+            <AvatarFallback className="bg-coral-soft font-semibold text-coral-dark">{initials(user.name)}</AvatarFallback>
           </Avatar>
           {waiting > 0 && (
-            <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-destructive ring-2 ring-card" aria-hidden />
+            <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-coral ring-2 ring-card" aria-hidden />
           )}
         </Button>
       </DropdownMenuTrigger>
@@ -57,7 +57,7 @@ export function UserMenu() {
             <UserPlusIcon />
             Follow requests
             {waiting > 0 && (
-              <span className="ml-auto rounded-full bg-destructive px-1.5 text-xs font-semibold text-white">{waiting}</span>
+              <span className="ml-auto rounded-[4px] bg-coral px-1.5 text-xs font-bold text-ink">{waiting}</span>
             )}
           </Link>
         </DropdownMenuItem>
