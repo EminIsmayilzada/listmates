@@ -14,6 +14,7 @@ import { NotebookTextIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { EmptyState } from '@/components/layout/EmptyState'
 import { HeaderTag, PageHeader } from '@/components/layout/PageHeader'
 import { DeleteListDialog } from '@/components/lists/DeleteListDialog'
 import { ListCard } from '@/components/lists/ListCard'
@@ -87,7 +88,7 @@ export function MyListsPage() {
       {lists.isPending && <ListGridSkeleton />}
 
       {lists.isError && (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
+        <div className="rounded-lg border border-border bg-card p-6 text-center">
           <p className="mb-3 text-muted-foreground">Couldn't load your lists: {lists.error.message}</p>
           <Button variant="outline" onClick={() => lists.refetch()}>
             Try again
@@ -96,13 +97,9 @@ export function MyListsPage() {
       )}
 
       {lists.data?.length === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-          <NotebookTextIcon className="size-8 text-teal" />
-          <p className="font-semibold">No lists yet</p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Make your first list: books to read, a trip plan, or your daily habits.
-          </p>
-        </div>
+        <EmptyState icon={NotebookTextIcon} title="No lists yet">
+          Make your first list: books to read, a trip plan, or your daily habits.
+        </EmptyState>
       )}
 
       {lists.data && lists.data.length > 0 && (
@@ -127,7 +124,7 @@ function ListGridSkeleton() {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading lists">
       {[0, 1, 2].map((n) => (
-        <li key={n} className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <li key={n} className="space-y-3 rounded-lg border border-border bg-card p-4">
           <Skeleton className="h-5 w-2/3" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-5 w-24" />

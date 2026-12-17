@@ -9,6 +9,7 @@ import { isApiError } from '@/lib/api'
 import { errorMessage, fieldError } from '@/lib/errors'
 import { fetchWordToday, LEADERBOARD_KEY, sendGuess, WORD_TODAY_KEY } from '@/lib/games'
 import type { WordGame } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 import { Leaderboard } from './Leaderboard'
 import { StreakBadges } from './StreakBadges'
@@ -96,7 +97,7 @@ export function DailyWord() {
 
   if (game.isError) {
     return (
-      <div className="rounded-xl border border-border bg-card p-6 text-center">
+      <div className="rounded-lg border border-border bg-card p-6 text-center">
         <p className="mb-3 text-muted-foreground">Couldn't load today's word game: {game.error.message}</p>
         <Button variant="outline" onClick={() => game.refetch()}>
           Try again
@@ -140,20 +141,20 @@ export function DailyWord() {
 function ResultCard({ game }: { game: WordGame }) {
   const tries = game.guesses.length
   return (
-    <section className="rounded-xl bg-ink px-5 py-6 text-center text-white">
+    <section className={cn('rounded-lg px-5 py-6 text-center text-white', game.solved ? 'bg-teal' : 'bg-ink')}>
       {game.solved ? (
         <>
-          <PartyPopperIcon className="mx-auto mb-2 size-8 text-teal-soft" aria-hidden="true" />
+          <PartyPopperIcon className="mx-auto mb-2 size-8" aria-hidden="true" />
           <h2 className="text-2xl font-bold">
             Solved in {tries} {tries === 1 ? 'guess' : 'guesses'}!
           </h2>
-          <p className="mt-1 text-teal-soft">{game.score} points · come back tomorrow for a new word</p>
+          <p className="mt-1 font-semibold">{game.score} points · come back tomorrow for a new word</p>
         </>
       ) : (
         <>
-          <p className="text-sm tracking-wide text-teal-soft uppercase">Today's word was</p>
+          <p className="text-sm tracking-wide text-teal-light uppercase">Today's word was</p>
           <h2 className="mt-1 text-3xl font-bold tracking-widest uppercase">{game.answer}</h2>
-          <p className="mt-2 text-teal-soft">Your streak still counts. Try again tomorrow!</p>
+          <p className="mt-2 text-teal-light">Your streak still counts. Try again tomorrow!</p>
         </>
       )}
     </section>

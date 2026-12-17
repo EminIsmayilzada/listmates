@@ -3,6 +3,7 @@ import { CheckCircle2Icon, UsersRoundIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { EmptyState } from '@/components/layout/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { TaskBadges } from '@/components/lists/TaskBadges'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { errorMessage } from '@/lib/errors'
 import { fetchList, listKey, saveList } from '@/lib/lists'
 import { fetchMyTasks, MY_TASKS_KEY, sectionOf, type TaskSection } from '@/lib/tasks'
 import type { MyTask } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 const SECTIONS: { id: TaskSection; title: string; empty: string }[] = [
   { id: 'today', title: 'Today', empty: 'Nothing due today.' },
@@ -71,13 +73,13 @@ export function MyTasksPage() {
       {tasks.isPending && (
         <div className="space-y-3" aria-label="Loading your tasks">
           <Skeleton className="h-6 w-24" />
-          <Skeleton className="h-14 w-full rounded-xl" />
-          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-lg" />
+          <Skeleton className="h-14 w-full rounded-lg" />
         </div>
       )}
 
       {tasks.isError && (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
+        <div className="rounded-lg border border-border bg-card p-6 text-center">
           <p className="mb-3 text-muted-foreground">Couldn’t load your tasks: {tasks.error.message}</p>
           <Button variant="outline" onClick={() => tasks.refetch()}>
             Try again
@@ -86,30 +88,49 @@ export function MyTasksPage() {
       )}
 
       {tasks.isSuccess && tasks.data.length === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-          <CheckCircle2Icon className="size-8 text-teal" />
-          <p className="font-semibold">All done!</p>
-          <p className="max-w-sm text-sm text-muted-foreground">You have no open tasks. Enjoy it, or add some to a list.</p>
-          <Button asChild>
-            <Link to="/lists">Go to My lists</Link>
-          </Button>
-        </div>
+        <EmptyState
+          icon={CheckCircle2Icon}
+          title="All done!"
+          action={
+            <Button asChild>
+              <Link to="/lists">Go to My lists</Link>
+            </Button>
+          }
+        >
+          You have no open tasks. Enjoy it, or add some to a list.
+        </EmptyState>
       )}
 
       {tasks.isSuccess &&
         tasks.data.length > 0 &&
         SECTIONS.map((section) => {
           const inSection = tasks.data.filter((task) => sectionOf(task) === section.id)
+          // Today is a soft teal panel (one of the color blocks in frontend/DESIGN.md).
+          const today = section.id === 'today'
           return (
-            <section key={section.id} className="space-y-2" aria-labelledby={`tasks-${section.id}`}>
-              <h2 id={`tasks-${section.id}`} className="flex items-baseline gap-2 text-lg font-semibold">
+            <section
+              key={section.id}
+              className={cn('space-y-2.5', today && 'rounded-lg bg-teal-soft p-3 sm:p-4')}
+              aria-labelledby={`tasks-${section.id}`}
+            >
+              <h2
+                id={`tasks-${section.id}`}
+                className={cn('flex items-center gap-2 text-base font-semibold', today && 'text-teal-dark')}
+              >
                 {section.title}
-                <span className="text-sm font-normal text-muted-foreground">{inSection.length}</span>
+                <span
+                  className={cn(
+                    'rounded-[4px] px-1.5 text-xs font-bold tabular-nums',
+                    today ? 'bg-teal text-white' : 'bg-muted text-muted-foreground',
+                  )}
+                >
+                  {inSection.length}
+                </span>
               </h2>
               {inSection.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{section.empty}</p>
+                <p className={cn('text-sm', today ? 'text-ink-muted' : 'text-muted-foreground')}>{section.empty}</p>
               ) : (
-                <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                <ul className="divide-y divide-border rounded-lg border border-border bg-card">
                   {inSection.map((task) => (
                     <MyTaskRow
                       key={`${task.listId}/${task.itemId}`}

@@ -21,7 +21,7 @@ export function WeatherWidget() {
   const days = upcomingDays(weather.data).slice(0, SHOWN_DAYS)
 
   return (
-    <section aria-label="Weather in Baku" className="rounded-xl border border-border bg-card p-3 sm:p-4">
+    <section aria-label="Weather in Baku" className="rounded-lg border border-border bg-card p-3 sm:p-4">
       <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Weather in Baku</h2>
 
       {weather.isPending && (

@@ -2,6 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { NewspaperIcon, UserPlusIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { EmptyState } from '@/components/layout/EmptyState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PublicListCard } from '@/components/people/PublicListCard'
 import { Button } from '@/components/ui/button'
@@ -43,13 +44,13 @@ export function FeedPage() {
       {feed.isPending && (
         <ul className="space-y-4" aria-label="Loading the feed">
           {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-40 rounded-xl" />
+            <Skeleton key={n} className="h-40 rounded-lg" />
           ))}
         </ul>
       )}
 
       {feed.isError && (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
+        <div className="rounded-lg border border-border bg-card p-6 text-center">
           <p className="mb-3 text-muted-foreground">Couldn’t load your feed: {feed.error.message}</p>
           <Button variant="outline" onClick={() => feed.refetch()}>
             Try again
@@ -58,16 +59,17 @@ export function FeedPage() {
       )}
 
       {feed.isSuccess && lists.length === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-          <NewspaperIcon className="size-8 text-teal" />
-          <p className="font-semibold">Nothing here yet</p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Follow friends to see their Public and Network lists here when they change.
-          </p>
-          <Button asChild>
-            <Link to="/search">Find people</Link>
-          </Button>
-        </div>
+        <EmptyState
+          icon={NewspaperIcon}
+          title="Nothing here yet"
+          action={
+            <Button asChild>
+              <Link to="/search">Find people</Link>
+            </Button>
+          }
+        >
+          Follow friends to see their Public and Network lists here when they change.
+        </EmptyState>
       )}
 
       {lists.length > 0 && (

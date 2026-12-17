@@ -3,6 +3,7 @@ import { NotebookTextIcon, PencilIcon, UserXIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 
+import { EmptyState } from '@/components/layout/EmptyState'
 import { FollowButton } from '@/components/people/FollowButton'
 import { FollowListDialog, type FollowListKind } from '@/components/people/FollowListDialog'
 import { PublicListCard } from '@/components/people/PublicListCard'
@@ -38,7 +39,7 @@ export function ProfilePage() {
     // A malformed ID is a 400; to the visitor both mean "no such person".
     const missing = isApiError(profile.error, 'USER_NOT_FOUND') || isApiError(profile.error, 'VALIDATION_ERROR')
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-center">
+      <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card px-6 py-12 text-center">
         <UserXIcon className="size-8 text-muted-foreground" />
         <p className="font-semibold">{missing ? 'This person doesn’t exist' : 'Couldn’t load this profile'}</p>
         <p className="text-sm text-muted-foreground">
@@ -64,7 +65,7 @@ export function ProfilePage() {
 
       <div className="space-y-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Public lists</h2>
+          <h2 className="text-base font-semibold">Public lists</h2>
           {lists.data && (
             <span className="text-sm text-muted-foreground">
               {lists.data.length} of {PUBLIC_LIST_LIMIT}
@@ -75,20 +76,17 @@ export function ProfilePage() {
         {lists.isPending && (
           <ul className="grid gap-4 sm:grid-cols-2" aria-label="Loading lists">
             {[0, 1].map((n) => (
-              <Skeleton key={n} className="h-36 rounded-xl" />
+              <Skeleton key={n} className="h-36 rounded-lg" />
             ))}
           </ul>
         )}
         {lists.isError && <p className="text-sm text-destructive">Couldn’t load the lists: {lists.error.message}</p>}
         {lists.data?.length === 0 && (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center">
-            <NotebookTextIcon className="size-7 text-teal" />
-            <p className="text-sm text-muted-foreground">
-              {person.isMe
-                ? 'You have no Public lists yet. Set a list to Public to show it here.'
-                : `${person.name} has no Public lists yet.`}
-            </p>
-          </div>
+          <EmptyState icon={NotebookTextIcon}>
+            {person.isMe
+              ? 'You have no Public lists yet. Set a list to Public to show it here.'
+              : `${person.name} has no Public lists yet.`}
+          </EmptyState>
         )}
         {lists.data && lists.data.length > 0 && (
           <ul className="grid gap-4 sm:grid-cols-2">
@@ -105,11 +103,17 @@ export function ProfilePage() {
 function ProfileHeader({ person }: { person: UserProfile }) {
   const [openList, setOpenList] = useState<FollowListKind | null>(null)
   return (
-    <div className="flex flex-col gap-5 rounded-xl border border-border bg-card p-6 sm:flex-row sm:items-start">
-      <UserAvatar name={person.name} avatarUrl={person.avatarUrl} className="size-24" fallbackClassName="text-2xl" />
+    <div className="relative flex flex-col gap-5 overflow-hidden rounded-lg border border-border bg-card p-6 pt-8 sm:flex-row sm:items-start">
+      <span className="absolute inset-x-0 top-0 h-1.5 bg-coral-bright" aria-hidden="true" />
+      <UserAvatar
+        name={person.name}
+        avatarUrl={person.avatarUrl}
+        className="size-24 ring-4 ring-coral-soft"
+        fallbackClassName="text-2xl"
+      />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{person.name}</h1>
+          <h1 className="text-[26px] leading-tight font-bold tracking-[-0.03em] sm:text-[30px]">{person.name}</h1>
           {person.isMe ? (
             <Button variant="outline" asChild>
               <Link to="/settings">
@@ -153,7 +157,7 @@ function ProfileHeader({ person }: { person: UserProfile }) {
 
 function ProfileSkeleton() {
   return (
-    <div className="flex gap-5 rounded-xl border border-border bg-card p-6" aria-label="Loading profile">
+    <div className="flex gap-5 rounded-lg border border-border bg-card p-6" aria-label="Loading profile">
       <Skeleton className="size-24 rounded-full" />
       <div className="flex-1 space-y-3">
         <Skeleton className="h-8 w-56" />

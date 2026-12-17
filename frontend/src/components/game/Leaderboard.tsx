@@ -22,7 +22,7 @@ export function Leaderboard({ maxGuesses }: { maxGuesses: number }) {
   const markReminded = (userId: string) => setReminded((before) => new Set(before).add(userId))
 
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4 sm:p-5">
       <h3 className="flex items-center gap-2 font-semibold">
         <TrophyIcon className="size-5 text-teal" aria-hidden="true" />
         Today's leaderboard
@@ -96,7 +96,7 @@ function PlayerRow({ row, maxGuesses, reminded, onReminded }: RowProps) {
           {row.isMe && <span className="text-muted-foreground"> (you)</span>}
         </p>
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className={row.solved ? 'font-semibold text-emerald-700' : undefined}>{outcome(row, maxGuesses)}</span>
+          <span className={row.solved ? 'font-semibold text-teal-dark' : undefined}>{outcome(row, maxGuesses)}</span>
           {row.score !== null && <span>· {row.score} pts</span>}
         </p>
       </div>
@@ -104,7 +104,7 @@ function PlayerRow({ row, maxGuesses, reminded, onReminded }: RowProps) {
         className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-ink"
         title={`${row.currentStreak}-day streak`}
       >
-        <FlameIcon className="size-4 text-amber-500" aria-hidden="true" />
+        <FlameIcon className="size-4 text-coral" aria-hidden="true" />
         {row.currentStreak}
         <span className="sr-only">-day streak</span>
       </span>

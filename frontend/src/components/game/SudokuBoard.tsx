@@ -94,9 +94,9 @@ export function SudokuBoard({ puzzle, board, wrong, selected, locked, onSelect, 
             className={cn(
               'relative flex min-h-0 min-w-0 items-center justify-center text-lg outline-none select-none sm:text-2xl',
               borders(index),
-              isWrong ? 'bg-rose-100' : peers.has(index) ? 'bg-page' : 'bg-card',
-              given ? 'font-bold text-ink' : isWrong ? 'font-semibold text-rose-700' : 'font-medium text-teal-dark',
-              isSelected && 'z-10 ring-2 ring-teal ring-inset',
+              isWrong ? 'bg-destructive/10' : peers.has(index) ? 'bg-teal-soft' : 'bg-card',
+              given ? 'font-bold text-ink' : isWrong ? 'font-semibold text-destructive' : 'font-medium text-teal-dark',
+              isSelected && 'z-10 bg-teal-light/50 ring-2 ring-teal ring-inset',
               'focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-inset',
             )}
             data-state={state}

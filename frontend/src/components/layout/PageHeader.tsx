@@ -36,7 +36,8 @@ export function PageHeader({ title, description, action, width }: Props) {
             <h1 className="text-[28px] leading-tight font-bold tracking-[-0.03em] sm:text-[34px]">{title}</h1>
             {description && <div className="mt-1.5 text-sm font-semibold text-white">{description}</div>}
           </div>
-          {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+          {/* text-foreground: white buttons and selects (outline variant) don't set their own text color */}
+          {action && <div className="flex shrink-0 items-center gap-2 text-foreground">{action}</div>}
         </div>
       </div>
     </header>

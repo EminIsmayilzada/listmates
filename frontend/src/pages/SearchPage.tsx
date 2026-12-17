@@ -3,6 +3,7 @@ import { SearchIcon, UsersRoundIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { PageHeader } from '@/components/layout/PageHeader'
 import { PersonRow } from '@/components/people/PersonRow'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -40,7 +41,7 @@ export function SearchPage() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Search people</h1>
+      <PageHeader title="Search people" description="Find friends by name and follow them." width="max-w-2xl" />
       <div className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input

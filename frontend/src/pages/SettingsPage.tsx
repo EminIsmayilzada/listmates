@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { CalendarSettings } from '@/components/calendar/CalendarSettings'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { FieldError } from '@/components/lists/FieldError'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,12 +23,16 @@ export function SettingsPage() {
   if (!user) return null
   return (
     <section className="mx-auto max-w-2xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
-        <Link to={`/u/${user.id}`} className="text-sm text-teal-dark hover:underline">
-          View my profile
-        </Link>
-      </div>
+      <PageHeader
+        title="Settings"
+        description="Your profile, emails and Google Calendar."
+        width="max-w-2xl"
+        action={
+          <Button variant="outline" asChild>
+            <Link to={`/u/${user.id}`}>View my profile</Link>
+          </Button>
+        }
+      />
       <SettingsForm key={user.id} user={user} />
       <CalendarSettings user={user} />
     </section>
@@ -76,7 +81,7 @@ function SettingsForm({ user }: { user: CurrentUser }) {
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       <Card>
         <CardContent className="space-y-5">
-          <h2 className="text-lg font-semibold">Profile</h2>
+          <h2 className="text-base font-semibold">Profile</h2>
           <div className="space-y-2">
             <div className="flex items-baseline justify-between">
               <Label htmlFor="bio">Bio</Label>
@@ -125,7 +130,7 @@ function SettingsForm({ user }: { user: CurrentUser }) {
 
       <Card>
         <CardContent className="space-y-3">
-          <h2 className="text-lg font-semibold">Email</h2>
+          <h2 className="text-base font-semibold">Email</h2>
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
               <Label htmlFor="emails">Email me from ListMates</Label>

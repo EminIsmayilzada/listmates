@@ -24,7 +24,7 @@ export function DailySudoku() {
   if (game.isPending || !user) return <SudokuSkeleton />
   if (game.isError) {
     return (
-      <div className="rounded-xl border border-border bg-card p-6 text-center">
+      <div className="rounded-lg border border-border bg-card p-6 text-center">
         <p className="mb-3 text-muted-foreground">Couldn't load today's Sudoku: {game.error.message}</p>
         <Button variant="outline" onClick={() => game.refetch()}>
           Try again
@@ -148,10 +148,10 @@ function SudokuPlay({ game, userId }: { game: SudokuGame; userId: string }) {
 
 function SolvedCard({ game }: { game: SudokuGame }) {
   return (
-    <section className="rounded-xl bg-ink px-5 py-6 text-center text-white">
-      <PartyPopperIcon className="mx-auto mb-2 size-8 text-teal-soft" aria-hidden="true" />
+    <section className="rounded-lg bg-teal px-5 py-6 text-center text-white">
+      <PartyPopperIcon className="mx-auto mb-2 size-8" aria-hidden="true" />
       <h2 className="text-2xl font-bold">Sudoku solved!</h2>
-      <p className="mt-1 text-teal-soft">
+      <p className="mt-1 font-semibold">
         {game.score} points · {game.checks} {game.checks === 1 ? 'check' : 'checks'} · {game.streak.current}-day
         streak
       </p>

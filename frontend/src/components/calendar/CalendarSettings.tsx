@@ -32,7 +32,7 @@ export function CalendarSettings({ user }: { user: CurrentUser }) {
     <Card>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Google Calendar</h2>
+          <h2 className="text-base font-semibold">Google Calendar</h2>
           <Badge
             variant={connected ? 'default' : 'outline'}
             className={connected ? 'bg-teal text-white' : user.googleReconnectNeeded ? 'border-amber-300 text-amber-800' : ''}
