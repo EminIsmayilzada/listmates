@@ -89,12 +89,12 @@ export function useNudge(listId: string) {
     )
   }
   return useMutation({
-    mutationFn: (itemId: string) => nudgeTask(listId, itemId),
-    onSuccess: (_data, itemId) => {
+    mutationFn: ({ itemId, emoji }: { itemId: string; emoji: string }) => nudgeTask(listId, itemId, emoji),
+    onSuccess: (_data, { itemId, emoji }) => {
       markNudged(itemId)
-      toast.success('Nudge sent')
+      toast.success(`Nudge sent ${emoji}`)
     },
-    onError: (error, itemId) => {
+    onError: (error, { itemId }) => {
       if (isApiError(error, 'NUDGE_ALREADY_SENT')) {
         markNudged(itemId)
         toast.info(error.message)

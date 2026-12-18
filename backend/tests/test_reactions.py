@@ -7,6 +7,7 @@ from app.models import Follow, Notification, Reaction
 from tests.conftest import auth
 
 THUMBS, HEART, FIRE, CLAP, LAUGH, MUSCLE = "\U0001F44D", "❤️", "\U0001F525", "\U0001F44F", "\U0001F602", "\U0001F4AA"
+EYES, SNAIL, SKULL = "\U0001F440", "\U0001F40C", "\U0001F480"
 
 
 def url(emoji, list_id="list_101"):
@@ -114,6 +115,47 @@ def test_invalid_emoji_is_400(client):
     response = put(client, "x")
     assert response.status_code == 400
     assert response.json()["error"]["details"][0]["field"] == "emoji"
+
+
+@pytest.mark.parametrize("emoji", [FIRE, CLAP, MUSCLE, EYES, SNAIL, SKULL])
+def test_each_task_emoji_can_be_added(client, emoji):
+    response = put(client, emoji, item_id="item_2")
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {"emoji": emoji, "itemId": "item_2", "count": 1, "reacted": True}
+
+
+@pytest.mark.parametrize("emoji", [THUMBS, HEART, LAUGH])
+def test_list_only_emoji_on_a_task_is_400(client, emoji):
+    response = put(client, emoji, item_id="item_2")
+    assert response.status_code == 400
+    assert response.json()["error"]["details"][0] == {
+        "field": "emoji", "message": "Reactions on tasks can be 🔥 👏 💪 👀 🐌 💀."}
+
+
+@pytest.mark.parametrize("emoji", [EYES, SNAIL, SKULL])
+def test_task_only_emoji_on_a_list_is_400(client, emoji):
+    response = put(client, emoji)
+    assert response.status_code == 400
+    assert "Reactions on lists can be" in response.json()["error"]["details"][0]["message"]
+
+
+def test_bad_emoji_is_400_before_404(client):
+    """The emoji is checked before the list, like the IDs."""
+    assert put(client, SNAIL, list_id="list_999").status_code == 400
+
+
+def test_task_reaction_order_and_old_emojis(client):
+    """Task reactions come in the task set's order; ones saved with an emoji that isn't in it any
+    more (from before tasks had their own set) are left out, and a task left with none disappears."""
+    put(client, SKULL, who="a", item_id="item_2")
+    put(client, FIRE, who="b", item_id="item_2")
+
+    async def old():
+        await Reaction(listId="list_101", itemId="item_2", userId="user-a", emoji=HEART).insert()
+        await Reaction(listId="list_101", itemId="item_1", userId="user-a", emoji=LAUGH).insert()
+    client.portal.call(old)
+    assert summary(client, who="b")["items"] == {"item_2": [{"emoji": FIRE, "count": 1, "reacted": True},
+                                                            {"emoji": SKULL, "count": 1, "reacted": False}]}
 
 
 def test_bad_item_id_is_400(client):

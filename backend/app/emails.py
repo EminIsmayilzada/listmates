@@ -34,10 +34,11 @@ async def _send(user_id: str, build) -> Outcome:
     return "sent" if sent else "failed"
 
 
-async def send_nudge_email(to_id: str, nudger_name: str, task_text: str, list_id: str) -> Outcome:
+async def send_nudge_email(to_id: str, nudger_name: str, task_text: str, list_id: str,
+                           emoji: str | None = None) -> Outcome:
     """After a nudge (app/routes/social.py, as a background task)."""
     return await _send(to_id, lambda: email_templates.nudge_email(
-        nudger_name, task_text, _url(f"/lists/{list_id}"), _url("/settings")))
+        nudger_name, task_text, _url(f"/lists/{list_id}"), _url("/settings"), emoji))
 
 
 async def send_report_email(user_id: str, report: dict) -> Outcome:

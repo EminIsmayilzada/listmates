@@ -44,6 +44,7 @@ class Nudge(Document):
     listId: str
     itemId: str | None = None
     day: str | None = None  # "YYYY-MM-DD" in Baku: one nudge per task per sender per day
+    emoji: str | None = None  # one of validation.NUDGE_EMOJIS, or None for a plain nudge
     createdAt: datetime = Field(default_factory=utcnow)
 
     class Settings:

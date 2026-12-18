@@ -200,6 +200,12 @@ def test_nudge_template_escapes_user_text():
     assert "<b>Tea & cake</b>" in mail.text and "https://x.test/lists/list_1" in mail.text
 
 
+def test_nudge_template_with_emoji():
+    mail = email_templates.nudge_email("Leyla", "Gym", "https://x.test/lists/list_1", "https://x.test/settings", "🐌")
+    assert mail.subject == "Leyla nudged you 🐌 about 'Gym'"
+    assert "🐌 Leyla nudged you</p>" in mail.html and "👋" not in mail.html
+
+
 def test_report_template_without_ai():
     mail = email_templates.report_email({**REPORT, "ai": None}, "https://x.test/report", "https://x.test/settings")
     assert mail.subject == "Your ListMates report for November 2026"
@@ -236,6 +242,13 @@ def test_nudge_sends_an_email(can_nudge, fake_gmail):
     assert 'href="https://listmates.test/lists/list_102"' in body["html"]
     assert 'href="https://listmates.test/settings"' in body["html"]
     assert "Open the list: https://listmates.test/lists/list_102" in body["plain"]
+
+
+def test_nudge_email_has_the_emoji(can_nudge, fake_gmail):
+    response = can_nudge.post("/api/v1/lists/list_102/items/item_4/nudge", headers=auth("b"), json={"emoji": "🪦"})
+    assert response.status_code == 201
+    [sent] = fake_gmail.sent
+    assert sent["Subject"] == "Leyla Hasanova nudged you 🪦 about 'Go to the gym'"
 
 
 def test_nudge_respects_email_opt_out(can_nudge, fake_gmail):
