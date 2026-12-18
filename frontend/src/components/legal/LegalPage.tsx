@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
+import { Logo } from '@/components/layout/Logo'
+
 import { LegalLinks } from './LegalLinks'
 
 export const LAST_UPDATED = 'December 2026'
@@ -23,11 +25,8 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
     <div className="min-h-svh">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3 sm:px-6">
-          <Link to="/" className="flex items-center gap-2 font-extrabold tracking-tight">
-            <span className="grid size-8 place-items-center rounded-lg bg-teal text-white" aria-hidden="true">
-              L
-            </span>
-            ListMates
+          <Link to="/" aria-label="ListMates home">
+            <Logo />
           </Link>
         </div>
       </header>

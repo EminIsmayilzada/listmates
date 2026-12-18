@@ -1,18 +1,32 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/space-grotesk";
 
 @custom-variant dark (&:is(.dark *));
 
-/* ListMates brand colors (same as our prototype). Use as bg-teal, text-ink, bg-teal-soft, ... */
+/* ListMates brand colors (see frontend/DESIGN.md). Use as bg-teal, text-ink, bg-coral-soft, ...
+   bg-teal and bg-coral are the deeper shades and always carry white text.
+   teal-bright and coral-bright are the lighter brand colors, only for fills without text
+   (list card strips, focus rings, decoration): white text on them is too faint to read. */
 @theme {
-    --color-ink: #1D2B3A;
-    --color-page: #EEF3F5;
-    --color-teal: #1F7A8C;
-    --color-teal-dark: #17606E;
-    --color-teal-soft: #DDF0F2;
-    --color-line: #DCE5EB;
+    --color-ink: #0B1220;
+    --color-ink-muted: #5B6472;
+    --color-page: #FFFFFF;
+    --color-teal: #0E9E93;          /* fills with white text (3.3:1, keep it large or bold): buttons, header band */
+    --color-teal-hover: #0B877E;
+    --color-teal-bright: #14C2B5;   /* no text on it: Personal strip, focus ring */
+    --color-teal-dark: #0B6E66;     /* teal text and links on white (6.1:1) */
+    --color-teal-light: #7FE3DA;
+    --color-teal-soft: #E3F7F5;
+    --color-coral: #F0541F;         /* fills with white text (3.5:1, keep it large or bold): coral buttons, badges, tags */
+    --color-coral-hover: #DC4614;
+    --color-coral-bright: #FF7A4D;  /* no text on it: Group strip, decoration */
+    --color-coral-dark: #B43A0E;    /* coral text on coral-soft (5.3:1) */
+    --color-coral-light: #FFB89E;
+    --color-coral-soft: #FFF0EA;
+    --color-line: #E5E7EB;
+    --color-line-strong: #D1D5DB;
 
     /* The word game row shakes when the server refuses a guess. Use as animate-shake. */
     --animate-shake: shake 0.4s ease-in-out;
@@ -21,15 +35,37 @@
         20%, 60% { transform: translateX(-6px); }
         40%, 80% { transform: translateX(6px); }
     }
+
+    /* Motion (frontend/DESIGN.md step 6). All of it is switched off under prefers-reduced-motion below. */
+    /* A reaction count that just changed. Use as animate-bump. */
+    --animate-bump: bump 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    @keyframes bump {
+        0% { transform: scale(1); }
+        40% { transform: scale(1.35); }
+        100% { transform: scale(1); }
+    }
+    /* List cards fading and sliding in on page load. "backwards" (not "both") so that after the
+       animation the card's own transform (dnd-kit dragging) takes over again. Use as animate-rise. */
+    --animate-rise: rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    @keyframes rise {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    /* The overshoot curve for the checkbox pop (ui/checkbox.tsx). */
+    --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .animate-shake { animation: none; }
+    .animate-shake,
+    .animate-bump,
+    .animate-rise { animation: none; }
+    [data-slot="checkbox"] { transition: none; transform: none; }
+    [data-slot="button"] { transform: none; }
 }
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: 'Bricolage Grotesque Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: 'Space Grotesk Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -72,30 +108,30 @@
 
 :root {
     /* shadcn/ui theme mapped to the ListMates palette */
-    --background: #EEF3F5;          /* page */
-    --foreground: #1D2B3A;          /* ink */
+    --background: #FFFFFF;          /* page */
+    --foreground: #0B1220;          /* ink */
     --card: #FFFFFF;
-    --card-foreground: #1D2B3A;
+    --card-foreground: #0B1220;
     --popover: #FFFFFF;
-    --popover-foreground: #1D2B3A;
-    --primary: #1F7A8C;             /* teal: main buttons */
-    --primary-foreground: #FFFFFF;
-    --secondary: #DDF0F2;           /* soft teal */
-    --secondary-foreground: #17606E;
-    --muted: #E8EFF2;
-    --muted-foreground: #55657A;
-    --accent: #DDF0F2;
-    --accent-foreground: #17606E;
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: #DCE5EB;              /* line */
-    --input: #DCE5EB;
-    --ring: #1F7A8C;
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    --popover-foreground: #0B1220;
+    --primary: #0E9E93;             /* teal: main buttons */
+    --primary-foreground: #FFFFFF;  /* white on #0E9E93 is 3.3:1: button labels are semibold */
+    --secondary: #E3F7F5;           /* soft teal */
+    --secondary-foreground: #0B6E66;
+    --muted: #F4F5F7;
+    --muted-foreground: #5B6472;
+    --accent: #E3F7F5;
+    --accent-foreground: #0B6E66;
+    --destructive: #DC2626;
+    --border: #E5E7EB;              /* line */
+    --input: #D1D5DB;               /* line-strong */
+    --ring: #14C2B5;                /* teal-bright */
+    --chart-1: #14C2B5;             /* teal */
+    --chart-2: #FF7A4D;             /* coral */
+    --chart-3: #0B6E66;
+    --chart-4: #FFB89E;
+    --chart-5: #7FE3DA;
+    --radius: 0.375rem;             /* 6px cards; rounded-md is about 5px for buttons and inputs */
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);

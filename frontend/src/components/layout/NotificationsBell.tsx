@@ -82,7 +82,7 @@ export function NotificationsBell() {
         <Button variant="ghost" size="icon" aria-label={label} title={label} className="relative">
           <BellIcon />
           {count > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white">
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-coral px-1 text-[10px] leading-none font-bold text-white ring-2 ring-card">
               {count > 99 ? '99+' : count}
             </span>
           )}
@@ -94,7 +94,7 @@ export function NotificationsBell() {
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs text-teal"
+            className="h-7 text-xs text-teal-dark"
             disabled={count === 0 || readAll.isPending}
             onClick={() => readAll.mutate()}
           >

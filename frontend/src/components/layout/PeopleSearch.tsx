@@ -81,7 +81,7 @@ export function PeopleSearch() {
         {showResults && (
           <div
             id="people-search-results"
-            className="absolute top-full right-0 z-50 mt-1 w-72 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+            className="absolute top-full right-0 z-50 mt-1 w-72 rounded-lg bg-popover p-1.5 text-popover-foreground shadow-[0_4px_16px_rgb(11_18_32/0.08)] ring-1 ring-input"
           >
             {results.isPending && <p className="px-3 py-2 text-sm text-muted-foreground">Searching…</p>}
             {results.isError && <p className="px-3 py-2 text-sm text-destructive">{results.error.message}</p>}
@@ -101,7 +101,7 @@ export function PeopleSearch() {
               <Link
                 to={`/search?q=${encodeURIComponent(query)}`}
                 onClick={close}
-                className="block rounded-lg px-3 py-2 text-sm font-medium text-teal hover:bg-muted focus-visible:bg-muted"
+                className="block rounded-md px-3 py-2 text-sm font-medium text-teal-dark hover:bg-muted focus-visible:bg-muted"
               >
                 See all {found.length} results
               </Link>

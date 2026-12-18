@@ -8,6 +8,14 @@ export const listKey = (id: string) => ['lists', 'detail', id] as const
 /** The server's limit (409 PUBLIC_LIST_LIMIT_REACHED above it). */
 export const PUBLIC_LIST_LIMIT = 4
 
+/** The colour of the 4px strip on top of a list card (frontend/DESIGN.md). Decoration only, no text on it. */
+export const VISIBILITY_STRIPS: Record<Visibility, string> = {
+  personal: 'bg-teal-bright',
+  network: 'bg-teal-light',
+  public: 'bg-coral-light',
+  group: 'bg-coral-bright',
+}
+
 export type NewList = {
   title: string
   description: string

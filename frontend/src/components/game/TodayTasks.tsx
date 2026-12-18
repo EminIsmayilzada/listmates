@@ -11,7 +11,7 @@ export function TodayTasks() {
   const tasks = useQuery({ queryKey: TODAY_TASKS_KEY, queryFn: fetchTodayTasks })
 
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <section className="space-y-3 rounded-lg border border-border bg-card p-4 sm:p-5">
       {tasks.isPending && (
         <div className="space-y-2" aria-label="Loading today's to-dos">
           <Skeleton className="h-5 w-48" />

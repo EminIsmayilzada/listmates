@@ -17,14 +17,14 @@ type Props = {
 
 /**
  * One number of the report, with an arrow comparing it with the month before.
- * For every stat on the report more is better, so up is green and down is red;
+ * For every stat on the report more is better, so up is teal and down is red;
  * the arrow and the signed number say the same without colour.
  */
 export function StatCard({ label, value, previous, previousMonth, unit = '', changeUnit = '', hint }: Props) {
   return (
-    <li className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
+    <li className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="text-3xl font-semibold tracking-tight text-ink">
+      <span className="text-3xl font-bold tracking-[-0.03em] text-ink">
         {value === null ? '–' : `${value}${unit}`}
       </span>
       <Change value={value} previous={previous} previousMonth={previousMonth} changeUnit={changeUnit} />
@@ -60,7 +60,7 @@ function Change({
   }
   if (change > 0) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-dark">
         <ArrowUpIcon className="size-3.5" aria-hidden="true" />
         <span>
           <span className="sr-only">Up </span>+{amount} vs {previousMonth}
@@ -69,7 +69,7 @@ function Change({
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-rose-700">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-destructive">
       <ArrowDownIcon className="size-3.5" aria-hidden="true" />
       <span>
         <span className="sr-only">Down </span>−{amount} vs {previousMonth}

@@ -10,8 +10,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { VISIBILITY_STRIPS } from '@/lib/lists'
 import type { TodoList } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { cn, riseDelay } from '@/lib/utils'
 
 import { VisibilityBadge } from './VisibilityBadge'
 
@@ -19,6 +20,8 @@ type Props = {
   list: TodoList
   onRename: (list: TodoList) => void
   onDelete: (list: TodoList) => void
+  /** Its place on the page, for the staggered entrance. */
+  index?: number
 }
 
 function taskSummary(list: TodoList): string {
@@ -29,19 +32,20 @@ function taskSummary(list: TodoList): string {
 }
 
 /** One list on My lists. Drag it by the handle (mouse, touch, or keyboard: Space then arrows). */
-export function ListCard({ list, onRename, onDelete }: Props) {
+export function ListCard({ list, onRename, onDelete, index = 0 }: Props) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: list.id })
 
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      style={{ transform: CSS.Transform.toString(transform), transition, animationDelay: riseDelay(index) }}
       className={cn(
-        'group relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-shadow hover:shadow-sm',
-        isDragging && 'z-10 shadow-lg ring-2 ring-teal/40',
+        'group relative flex animate-rise flex-col gap-3 overflow-hidden rounded-lg border border-border bg-card p-4 pt-5 transition-[box-shadow,border-color] hover:border-line-strong hover:shadow-[0_4px_16px_rgb(11_18_32/0.06)]',
+        isDragging && 'z-10 shadow-lg ring-2 ring-teal-bright/50',
       )}
     >
+      <span className={cn('absolute inset-x-0 top-0 h-1', VISIBILITY_STRIPS[list.visibility])} aria-hidden="true" />
       <div className="flex items-start gap-1">
         <button
           ref={setActivatorNodeRef}

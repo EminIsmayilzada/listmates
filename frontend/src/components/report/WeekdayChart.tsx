@@ -1,13 +1,14 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-// Brand colours (src/index.css): teal bars, muted-foreground axis text, line gridlines.
-const TEAL = '#1F7A8C'
-const TEAL_SOFT = '#DDF0F2'
-const AXIS_TEXT = '#55657A'
-const GRID = '#DCE5EB'
+// Brand colours (src/index.css): teal bars with the best day in coral, ink-muted axis text, line gridlines.
+const TEAL = '#0E9E93'
+const CORAL = '#F0541F'
+const TEAL_SOFT = '#E3F7F5'
+const AXIS_TEXT = '#5B6472'
+const GRID = '#E5E7EB'
 
 function tasks(count: number) {
   return `${count} ${count === 1 ? 'task' : 'tasks'}`
@@ -16,6 +17,7 @@ function tasks(count: number) {
 /** Tasks completed on each weekday (Monday first), as bars, with a table for screen readers. */
 export function WeekdayChart({ counts }: { counts: number[] }) {
   const data = DAYS.map((day, index) => ({ day, full: FULL_DAYS[index], count: counts[index] ?? 0 }))
+  const most = Math.max(...data.map((point) => point.count))
 
   return (
     <>
@@ -43,7 +45,11 @@ export function WeekdayChart({ counts }: { counts: number[] }) {
                 )
               }}
             />
-            <Bar dataKey="count" fill={TEAL} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+            <Bar dataKey="count" fill={TEAL} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
+              {data.map((point) => (
+                <Cell key={point.day} fill={most > 0 && point.count === most ? CORAL : TEAL} />
+              ))}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -5,7 +5,7 @@ export function StreakBadges({ streak }: { streak: { current: number; longest: n
   return (
     <div className="flex justify-center gap-3">
       <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-        <FlameIcon className="size-5 text-amber-500" aria-hidden="true" />
+        <FlameIcon className="size-5 text-coral" aria-hidden="true" />
         <span className="text-sm">
           <span className="font-semibold text-ink">{streak.current}</span>{' '}
           <span className="text-muted-foreground">current streak</span>

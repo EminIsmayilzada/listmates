@@ -1,9 +1,9 @@
 import type { LetterResult, WordGuess } from '@/lib/types'
 
-/** Tile and key colours for each result: green, yellow, gray (text colour chosen for contrast). */
+/** Tile and key colours for each result: teal, coral, gray. Letters are bold, so white reads on all three. */
 export const RESULT_STYLES: Record<LetterResult, string> = {
-  correct: 'border-emerald-600 bg-emerald-600 text-white',
-  present: 'border-amber-400 bg-amber-400 text-ink',
+  correct: 'border-teal bg-teal text-white',
+  present: 'border-coral bg-coral text-white',
   absent: 'border-slate-500 bg-slate-500 text-white',
 }
 

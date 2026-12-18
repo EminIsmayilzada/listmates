@@ -20,6 +20,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useListItems } from '@/hooks/useListItems'
 import { useNudge } from '@/hooks/useSocial'
 import { calendarConnectUrl, currentPath, takeCalendarPrompt, UNVERIFIED_APP_HINT } from '@/lib/calendar'
+import { burstConfetti } from '@/lib/confetti'
 import { MAX_ITEM_TEXT, MAX_ITEMS } from '@/lib/lists'
 import type { GroupMember, Item, ReactionCount, TodoList } from '@/lib/types'
 
@@ -46,6 +47,10 @@ export function TaskList({ list, editable, itemReactions, members }: Props) {
 
   function handleEdit(itemId: string, changes: Partial<Omit<Item, 'id' | 'missedOn'>>) {
     editItem(itemId, changes)
+    // Checking the last open task finishes the list: confetti from that task's checkbox.
+    const finishesList =
+      changes.done === true && list.items.every((item) => item.done || item.id === itemId)
+    if (finishesList) burstConfetti(document.getElementById(`task-${itemId}`))
     // Due dates go to the list owner's Google Calendar. If that's you and Calendar isn't connected,
     // say so once per browser (the reconnect banner covers a refused token).
     const ownerWithoutCalendar =
@@ -83,7 +88,7 @@ export function TaskList({ list, editable, itemReactions, members }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold">Tasks</h2>
+        <h2 className="text-base font-semibold">Tasks</h2>
         {list.items.length > 0 && (
           <span className="text-sm text-muted-foreground">
             {done} of {list.items.length} done

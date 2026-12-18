@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { PlusIcon } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState, type ComponentProps, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -29,9 +29,11 @@ import { VisibilitySelect } from './VisibilitySelect'
 type Props = {
   /** Opened from a group's page: the list starts as a Group list of this group. */
   group?: { id: string; name: string }
+  /** "coral" when the button sits on the teal PageHeader band. */
+  triggerVariant?: ComponentProps<typeof Button>['variant']
 }
 
-export function NewListDialog({ group }: Props) {
+export function NewListDialog({ group, triggerVariant }: Props) {
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -75,7 +77,7 @@ export function NewListDialog({ group }: Props) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
+        <Button variant={triggerVariant}>
           <PlusIcon />
           {group ? 'New group list' : 'New list'}
         </Button>

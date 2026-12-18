@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
+import { EmptyState } from '@/components/layout/EmptyState'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { StatCard } from '@/components/report/StatCard'
 import { WeekdayChart } from '@/components/report/WeekdayChart'
 import { Button } from '@/components/ui/button'
@@ -56,7 +58,7 @@ export function ReportPage() {
   })
 
   const generateButton = (
-    <Button onClick={() => generate.mutate(month)} disabled={generate.isPending}>
+    <Button variant="coral" onClick={() => generate.mutate(month)} disabled={generate.isPending}>
       {generate.isPending ? <Loader2Icon className="animate-spin" /> : <SparklesIcon />}
       {generate.isPending ? 'Generating…' : 'Generate now'}
     </Button>
@@ -64,53 +66,49 @@ export function ReportPage() {
 
   return (
     <section className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Monthly report</h1>
-          <p className="text-sm text-muted-foreground">Your month in numbers, with an AI summary and tips.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={month} onValueChange={setMonth} disabled={generate.isPending}>
-            <SelectTrigger className="w-44" aria-label="Month">
-              <SelectValue>{monthLabel(month)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {months.map((choice) => (
-                <SelectItem key={choice} value={choice}>
-                  {monthLabel(choice)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {report.data && (
-            <Button
-              variant="outline"
-              onClick={() => sendEmail.mutate(month)}
-              disabled={sendEmail.isPending || generate.isPending}
-            >
-              {sendEmail.isPending ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
-              {sendEmail.isPending ? 'Sending…' : 'Send to my email'}
-            </Button>
-          )}
-          {!notFound && generateButton}
-        </div>
-      </div>
+      <PageHeader
+        title="Monthly report"
+        description="Your month in numbers, with an AI summary and tips."
+        width="max-w-4xl"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={month} onValueChange={setMonth} disabled={generate.isPending}>
+              <SelectTrigger className="w-44 bg-card" aria-label="Month">
+                <SelectValue>{monthLabel(month)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {months.map((choice) => (
+                  <SelectItem key={choice} value={choice}>
+                    {monthLabel(choice)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {report.data && (
+              <Button
+                variant="outline"
+                onClick={() => sendEmail.mutate(month)}
+                disabled={sendEmail.isPending || generate.isPending}
+              >
+                {sendEmail.isPending ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
+                {sendEmail.isPending ? 'Sending…' : 'Send to my email'}
+              </Button>
+            )}
+            {!notFound && generateButton}
+          </div>
+        }
+      />
 
       {report.isPending && <ReportSkeleton />}
 
       {notFound && (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center">
-          <BarChart3Icon className="size-8 text-teal" />
-          <p className="font-semibold">No report for {monthLabel(month)} yet</p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Reports are made on the 1st of each month. You can make this one now from your activity.
-          </p>
-          {generateButton}
-        </div>
+        <EmptyState icon={BarChart3Icon} title={`No report for ${monthLabel(month)} yet`} action={generateButton}>
+          Reports are made on the 1st of each month. You can make this one now from your activity.
+        </EmptyState>
       )}
 
       {report.isError && !notFound && (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
+        <div className="rounded-lg border border-border bg-card p-6 text-center">
           <p className="mb-3 text-muted-foreground">Couldn't load the report: {report.error.message}</p>
           <Button variant="outline" onClick={() => report.refetch()}>
             Try again
@@ -131,15 +129,19 @@ function Report({ report }: { report: MonthlyReport }) {
   return (
     <div className="space-y-6">
       {/* The big opening line, "Wrapped" style. */}
-      <header className="rounded-2xl bg-ink px-6 py-8 text-white sm:px-10 sm:py-12">
-        <p className="text-sm font-medium tracking-wide text-teal-soft uppercase">{monthLabel(report.month)}</p>
-        <h2 className="mt-2 text-3xl leading-tight font-bold tracking-tight break-words sm:text-5xl">
+      <header className="relative overflow-hidden rounded-lg bg-coral px-6 py-8 text-white sm:px-10 sm:py-12">
+        <span
+          className="pointer-events-none absolute -right-12 -bottom-16 size-48 rounded-full border-[26px] border-white/20"
+          aria-hidden="true"
+        />
+        <p className="relative text-sm font-semibold tracking-wide uppercase">{monthLabel(report.month)}</p>
+        <h2 className="relative mt-2 text-3xl leading-tight font-bold tracking-[-0.03em] break-words sm:text-5xl">
           {ai ? ai.headline : `Your ${monthName(report.month)} in numbers`}
         </h2>
       </header>
 
       {!ai && (
-        <p className="flex items-start gap-2 rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+        <p className="flex items-start gap-2 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
           <SparklesIcon className="mt-0.5 size-4 shrink-0 text-teal" />
           The AI summary isn't available right now. Try Generate now again later.
         </p>
@@ -192,8 +194,8 @@ function Report({ report }: { report: MonthlyReport }) {
         />
       </ul>
 
-      <section className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-6">
-        <h3 className="font-semibold">Tasks completed by day of the week</h3>
+      <section className="space-y-3 rounded-lg border border-border bg-card p-4 sm:p-6">
+        <h3 className="text-base font-semibold">Tasks completed by day of the week</h3>
         {stats.tasksCompleted > 0 ? (
           <WeekdayChart counts={stats.completedByWeekday} />
         ) : (
@@ -205,11 +207,11 @@ function Report({ report }: { report: MonthlyReport }) {
       {ai && (
         <>
           <section className="space-y-3">
-            <h3 className="text-lg font-semibold">What stood out</h3>
+            <h3 className="text-base font-semibold">What stood out</h3>
             <ol className="grid gap-3 sm:grid-cols-3">
               {ai.observations.map((sentence, index) => (
-                <li key={index} className="rounded-xl border border-border bg-card p-4">
-                  <span className="mb-2 flex size-7 items-center justify-center rounded-full bg-teal-soft text-sm font-semibold text-teal-dark">
+                <li key={index} className="rounded-lg border border-border bg-card p-4">
+                  <span className="mb-2 flex size-7 items-center justify-center rounded-md bg-coral-soft text-sm font-bold text-coral-dark">
                     {index + 1}
                   </span>
                   <p className="text-sm">{sentence}</p>
@@ -218,17 +220,17 @@ function Report({ report }: { report: MonthlyReport }) {
             </ol>
           </section>
 
-          <section className="rounded-xl bg-teal px-5 py-6 text-white sm:px-8">
-            <h3 className="text-sm font-medium tracking-wide text-teal-soft uppercase">Compared with {before}</h3>
-            <p className="mt-2 text-lg font-medium sm:text-xl">{ai.comparison}</p>
+          <section className="rounded-lg bg-teal px-5 py-6 text-white sm:px-8">
+            <h3 className="text-sm font-semibold tracking-wide text-white uppercase">Compared with {before}</h3>
+            <p className="mt-2 text-lg font-semibold sm:text-xl">{ai.comparison}</p>
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-lg font-semibold">Tips for next month</h3>
+            <h3 className="text-base font-semibold">Tips for next month</h3>
             <ul className="space-y-2">
               {ai.tips.map((tip, index) => (
-                <li key={index} className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-sm">
-                  <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-teal" />
+                <li key={index} className="flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-sm">
+                  <LightbulbIcon className="mt-0.5 size-4 shrink-0 text-coral" />
                   {tip}
                 </li>
               ))}
@@ -266,13 +268,13 @@ function bestTimeSentence(stats: ReportStats) {
 function ReportSkeleton() {
   return (
     <div className="space-y-6" aria-label="Loading the report">
-      <Skeleton className="h-40 w-full rounded-2xl" />
+      <Skeleton className="h-40 w-full rounded-lg" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {[0, 1, 2, 3, 4, 5].map((n) => (
-          <Skeleton key={n} className="h-28 rounded-xl" />
+          <Skeleton key={n} className="h-28 rounded-lg" />
         ))}
       </div>
-      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-lg" />
     </div>
   )
 }

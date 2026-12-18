@@ -1,6 +1,8 @@
 import { CheckIcon, UserCheckIcon, XIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { EmptyState } from '@/components/layout/EmptyState'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { UserAvatar } from '@/components/people/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,12 +17,11 @@ export function FollowRequestsPage() {
 
   return (
     <section className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Follow requests</h1>
-        <p className="text-sm text-muted-foreground">
-          People you accept can see your Network lists and get your updates in their feed.
-        </p>
-      </div>
+      <PageHeader
+        title="Follow requests"
+        description="People you accept can see your Network lists and get your updates in their feed."
+        width="max-w-2xl"
+      />
 
       <Card>
         <CardContent>
@@ -35,10 +36,7 @@ export function FollowRequestsPage() {
             <p className="text-sm text-destructive">Couldn’t load your requests: {requests.error.message}</p>
           )}
           {requests.data?.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-6 text-center">
-              <UserCheckIcon className="size-7 text-teal" />
-              <p className="text-sm text-muted-foreground">No one is waiting. You’re all caught up.</p>
-            </div>
+            <EmptyState icon={UserCheckIcon}>No one is waiting. You’re all caught up.</EmptyState>
           )}
           {requests.data && requests.data.length > 0 && (
             <ul className="divide-y divide-border">
